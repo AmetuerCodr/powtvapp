@@ -5,6 +5,7 @@ import {
   getPlayableShorts,
   getPublicPlaybackId,
   getVideoFeedItems,
+  getVideoFeedRows,
 } from "./shorts.ts";
 
 test("returns the first valid public Mux playback ID", () => {
@@ -87,5 +88,31 @@ test("makes one 2-4 item shelf per portrait run without reordering", () => {
     items
       .filter((item) => item.type === "shorts")
       .every((item) => item.videos.length >= 2 && item.videos.length <= 4),
+  );
+});
+
+test("lays videos out in rows without moving Shorts shelves", () => {
+  const items = [
+    { key: "video:a", type: "video", video: { id: "a" } },
+    { key: "video:b", type: "video", video: { id: "b" } },
+    {
+      key: "shorts:c",
+      type: "shorts",
+      videos: [{ id: "c" }, { id: "d" }],
+    },
+    { key: "video:e", type: "video", video: { id: "e" } },
+    { key: "video:f", type: "video", video: { id: "f" } },
+    { key: "video:g", type: "video", video: { id: "g" } },
+  ];
+
+  const rows = getVideoFeedRows(items, 2);
+
+  assert.deepEqual(
+    rows.map((row) =>
+      row.type === "shorts"
+        ? `shorts:${row.videos.map(({ id }) => id).join("")}`
+        : `videos:${row.videos.map(({ id }) => id).join("")}`,
+    ),
+    ["videos:ab", "shorts:cd", "videos:ef", "videos:g"],
   );
 });

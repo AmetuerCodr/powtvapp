@@ -111,7 +111,13 @@ const s = StyleSheet.create({
     marginTop: 4,
   },
 
-  body: { paddingHorizontal: 24, paddingTop: 24 },
+  body: {
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
+  },
 
   headingRow: { flexDirection: "row", alignItems: "center", marginBottom: 8 },
   heading: {

@@ -11,6 +11,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -31,6 +32,7 @@ import VideoFeed from "@/components/video-feed";
 import { useSession } from "@/context/auth";
 import { useDelayedLoading } from "@/hooks/use-delayed-loading";
 import { getVideoAsset } from "@/utils/getVideoAssets";
+import { attachHls } from "@/utils/hls";
 import {
   isVideoSaved,
   savedVideoKey,
@@ -150,7 +152,9 @@ export default function WatchScreen() {
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const isLandscape = width > height;
+  // On web every desktop window is wider than tall — that must not be read as
+  // "phone rotated to landscape", or the page renders as a bare fullscreen player.
+  const isLandscape = Platform.OS !== "web" && width > height;
   const [showControls, setShowControls] = useState(false);
 
   // Mirrors of player settings that don't emit their own events,
@@ -159,6 +163,7 @@ export default function WatchScreen() {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const isFocusedRef = useRef(false);
+  const videoContainerRef = useRef<View>(null);
 
   const {
     data: isSaved,
@@ -207,6 +212,14 @@ export default function WatchScreen() {
     player.subtitleTrack = null;
     if (!videoSource) return;
 
+    // Web: Chrome can't play HLS, so hls.js loads the stream into the <video>
+    // that expo-video rendered. The player object still drives play/pause/seek.
+    if (Platform.OS === "web") {
+      return attachHls(videoContainerRef.current, videoSource, () => {
+        if (active && isFocusedRef.current) player.play();
+      });
+    }
+
     player
       .replaceAsync({ uri: videoSource, contentType: "hls" })
       .then(() => {
@@ -235,9 +248,11 @@ export default function WatchScreen() {
         isFocusedRef.current = false;
         player.pause();
         setIsFullscreen(false);
-        void ScreenOrientation.unlockAsync().catch((orientationError) =>
-          console.warn("orientation reset error", orientationError),
-        );
+        if (Platform.OS !== "web") {
+          void ScreenOrientation.unlockAsync().catch((orientationError) =>
+            console.warn("orientation reset error", orientationError),
+          );
+        }
       };
     }, [player]),
   );
@@ -274,14 +289,18 @@ export default function WatchScreen() {
   };
 
   const toggleFullscreen = async () => {
-    if (!isFullscreen) {
-      await ScreenOrientation.lockAsync(
-        ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
-      );
-    } else {
-      await ScreenOrientation.lockAsync(
-        ScreenOrientation.OrientationLock.PORTRAIT_UP,
-      );
+    // Browsers only honour an orientation lock inside real fullscreen, which
+    // this player never requests — so on web just flip the button state.
+    if (Platform.OS !== "web") {
+      if (!isFullscreen) {
+        await ScreenOrientation.lockAsync(
+          ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
+        );
+      } else {
+        await ScreenOrientation.lockAsync(
+          ScreenOrientation.OrientationLock.PORTRAIT_UP,
+        );
+      }
     }
     setIsFullscreen(!isFullscreen);
   };
@@ -318,6 +337,7 @@ export default function WatchScreen() {
 
   const videoPlayer = (
     <View
+      ref={videoContainerRef}
       style={
         isLandscape
           ? styles.videoContainerLandscape

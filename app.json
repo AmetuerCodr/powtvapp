@@ -6,6 +6,7 @@
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "powtv",
+    "platforms": ["ios", "android", "web"],
     "userInterfaceStyle": "automatic",
     "splash": {
       "image": "./assets/images/Splash.png",
@@ -29,7 +30,7 @@
       "package": "com.templeofradiantlight.powtv"
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [

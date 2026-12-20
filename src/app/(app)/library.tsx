@@ -2,10 +2,12 @@ import { useQuery } from "@tanstack/react-query";
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -13,10 +15,16 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { VideoCard } from "@/components/video-feed";
 import { useSession } from "@/context/auth";
 import { getSavedVideos, savedVideosKey } from "@/utils/savedVideos";
+import { MaxContentWidth } from "@/styles";
 
 const GOLD = "#f5a100";
 
 export default function LibraryScreen() {
+  const { width } = useWindowDimensions();
+  const desktop = Platform.OS === "web" && width >= 1024;
+  const columns = desktop
+    ? Math.min(5, Math.max(2, Math.floor((width - 260) / 300)))
+    : 1;
   const { session } = useSession();
   const userId = session?.user.id ?? "";
   const {
@@ -32,11 +40,16 @@ export default function LibraryScreen() {
   });
 
   return (
-    <SafeAreaView style={styles.root}>
-      <Text accessibilityRole="header" style={styles.title}>
+    <SafeAreaView style={[styles.root, desktop && styles.desktopRoot]}>
+      <Text
+        accessibilityRole="header"
+        style={[styles.title, desktop && styles.desktopTitle]}
+      >
         Library
       </Text>
-      <Text style={styles.subtitle}>Videos saved for later</Text>
+      <Text style={[styles.subtitle, desktop && styles.desktopSubtitle]}>
+        Videos saved for later
+      </Text>
 
       {isLoading ? (
         <View accessibilityLabel="Loading saved videos" style={styles.state}>
@@ -57,8 +70,11 @@ export default function LibraryScreen() {
       ) : (
         <FlatList
           data={videos}
+          key={`saved-videos-${columns}`}
           keyExtractor={(video) => video.id}
-          renderItem={({ item }) => <VideoCard item={item} />}
+          numColumns={columns}
+          columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
+          renderItem={({ item }) => <VideoCard desktop={desktop} item={item} />}
           refreshControl={
             <RefreshControl
               onRefresh={() => void refetch()}
@@ -67,7 +83,9 @@ export default function LibraryScreen() {
             />
           }
           contentContainerStyle={
-            videos.length ? styles.list : styles.emptyList
+            videos.length
+              ? [styles.list, desktop && styles.desktopList]
+              : styles.emptyList
           }
           ListEmptyComponent={
             <View style={styles.state}>
@@ -86,8 +104,12 @@ export default function LibraryScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    width: "100%",
+    maxWidth: MaxContentWidth,
+    alignSelf: "center",
     backgroundColor: "#000",
   },
+  desktopRoot: { maxWidth: 1920 },
   title: {
     marginHorizontal: 16,
     marginTop: 16,
@@ -95,6 +117,7 @@ const styles = StyleSheet.create({
     fontFamily: "Sora_700Bold",
     fontSize: 32,
   },
+  desktopTitle: { marginHorizontal: 24, marginTop: 24 },
   subtitle: {
     marginHorizontal: 16,
     marginTop: 4,
@@ -103,9 +126,12 @@ const styles = StyleSheet.create({
     fontFamily: "Sora_400Regular",
     fontSize: 14,
   },
+  desktopSubtitle: { marginHorizontal: 24 },
   list: {
     paddingBottom: 20,
   },
+  desktopList: { paddingBottom: 32 },
+  gridRow: { gap: 20, paddingHorizontal: 24, marginBottom: 28 },
   emptyList: {
     flexGrow: 1,
   },

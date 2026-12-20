@@ -70,7 +70,7 @@ export default function Reset() {
 
         {isRecovering ? (
           /* ---------- New-password form ---------- */
-          <View className="px-6 pt-6">
+          <View className="px-6 pt-6 w-full max-w-[420px] self-center">
             <Text style={f.h1} className="text-[#fafafa] mb-2">
               Set a new password
             </Text>

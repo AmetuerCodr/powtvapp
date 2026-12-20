@@ -21,6 +21,7 @@ import {
   ActivityIndicator,
   Alert,
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -38,6 +39,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import CreatorAvatar from "@/components/creator-avatar";
 import { useSession } from "@/context/auth";
 import { getVideoAssets } from "@/utils/getVideoAssets";
+import { attachHls } from "@/utils/hls";
 import type { MuxAssetData } from "@/utils/interfaces";
 import {
   isVideoSaved,
@@ -207,16 +209,17 @@ function ShortPage({
 }: ShortPageProps) {
   const [pausedAssetId, setPausedAssetId] = useState<string>();
   const insets = useSafeAreaInsets();
+  const pageRef = useRef<View>(null);
+  const [hlsReady, setHlsReady] = useState(false);
   const manuallyPaused = pausedAssetId === short.asset.id;
   const title =
     typeof short.asset.meta?.title === "string"
       ? short.asset.meta.title.trim()
       : "";
+  const streamUrl = `https://stream.mux.com/${short.playbackId}.m3u8`;
   const player = useVideoPlayer(
-    {
-      uri: `https://stream.mux.com/${short.playbackId}.m3u8`,
-      contentType: "hls",
-    },
+    // On web hls.js loads the stream (Chrome can't play HLS); elsewhere expo-video does.
+    Platform.OS === "web" ? null : { uri: streamUrl, contentType: "hls" },
     (videoPlayer) => {
       videoPlayer.loop = true;
     },
@@ -232,6 +235,14 @@ function ShortPage({
     !manuallyPaused &&
     !hasPlaybackError;
 
+  // Web only: hand the stream to hls.js on the <video> expo-video rendered.
+  // Gated on isActive so inactive pages don't download their streams in parallel.
+  useEffect(() => {
+    if (Platform.OS !== "web" || !isActive) return;
+    setHlsReady(false);
+    return attachHls(pageRef.current, streamUrl, () => setHlsReady(true));
+  }, [isActive, streamUrl]);
+
   useEffect(() => {
     if (shouldPlay) player.play();
     else player.pause();
@@ -240,12 +251,14 @@ function ShortPage({
       player.currentTime = 0;
       setPausedAssetId(undefined);
     }
-  }, [appIsActive, isActive, player, routeIsFocused, shouldPlay]);
+    // hlsReady re-runs this once the web stream is attached and playable.
+  }, [appIsActive, hlsReady, isActive, player, routeIsFocused, shouldPlay]);
 
   return (
     <View
       accessibilityElementsHidden={!isActive}
       importantForAccessibility={isActive ? "auto" : "no-hide-descendants"}
+      ref={pageRef}
       style={[styles.page, { height: viewportHeight }]}
     >
       <VideoView
@@ -543,6 +556,9 @@ export default function ShortsScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    width: "100%",
+    maxWidth: 480,
+    alignSelf: "center",
     backgroundColor: "#000000",
   },
   list: {
@@ -606,9 +622,9 @@ const styles = StyleSheet.create({
     fontFamily: "Sora_700Bold",
     fontSize: 20,
     lineHeight: 27,
-    textShadowColor: "rgba(0,0,0,0.75)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
+    // textShadowColor: "rgba(0,0,0,0.75)",
+    // textShadowOffset: { width: 0, height: 1 },
+    // textShadowRadius: 4,
   },
   actionRail: {
     position: "absolute",

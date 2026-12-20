@@ -1,12 +1,13 @@
-import { Dimensions, StyleSheet } from "react-native";
-
-const { width, height } = Dimensions.get("window");
+import { StyleSheet, useWindowDimensions } from "react-native";
 
 import Svg, { Defs, RadialGradient, Stop, Rect } from "react-native-svg";
 
 const GOLD = "#E8A020";
 
 export default function SearchBackground() {
+  // Inline (not module scope) so it tracks resize and survives SSR.
+  const { width, height } = useWindowDimensions();
+
   return (
     <Svg width={width} height={height} style={StyleSheet.absoluteFillObject}>
       <Defs>

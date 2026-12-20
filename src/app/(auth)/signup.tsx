@@ -4,6 +4,8 @@ import {
   Text,
   View,
   StyleSheet,
+  ScrollView,
+  useWindowDimensions,
   TextInput,
   Image,
   TouchableOpacity,
@@ -25,6 +27,8 @@ const INPUT_BG = "rgba(255,255,255,0.08)";
 const INPUT_BORDER = "rgba(255,255,255,0.18)";
 
 export default function SignInScreen() {
+  const { height } = useWindowDimensions();
+  const compactLayout = height < 840;
   // useImage preloads + decodes the asset once; ImageBackground gets the
   // ready native ref instead of decoding on first paint.
   const bg = useImage(image);
@@ -62,133 +66,139 @@ export default function SignInScreen() {
 
     <SafeAreaView style={s.container}>
       <ImageBackground source={bg} contentFit="cover" style={s.bg}>
-        {/* Logo */}
-        <View style={s.logoWrap}>
-          <Image source={logo} style={s.logo} resizeMode="contain" />
-        </View>
-
-        {/* Card */}
-        <View style={s.card}>
-          <Text style={s.welcomeBack}>WELCOME IN</Text>
-          <Text style={s.signInTitle}>Sign Up</Text>
-          <Text style={s.subtitle}>Start your journey</Text>
-
-          {/* Full Name */}
-          <View style={s.inputRow}>
-            <MaterialCommunityIcons
-              name="account-box"
-              size={20}
-              color="rgba(255,255,255,0.5)"
-              style={s.inputIcon}
-            />
-            <TextInput
-              placeholder="John Doe"
-              value={fullname}
-              onChangeText={(newFullName) =>
-                setFullname(newFullName)
-              }
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              keyboardType="default"
-              autoCapitalize="none"
-              style={s.input}
-            />
+        <ScrollView
+          contentContainerStyle={s.content}
+          keyboardShouldPersistTaps="handled"
+          style={s.scroll}
+        >
+          {/* Logo */}
+          <View style={[s.logoWrap, compactLayout && s.logoWrapCompact]}>
+            <Image source={logo} style={s.logo} resizeMode="contain" />
           </View>
 
-          {/* Email */}
-          <View style={s.inputRow}>
-            <MaterialCommunityIcons
-              name="email"
-              size={20}
-              color="rgba(255,255,255,0.5)"
-              style={s.inputIcon}
-            />
-            <TextInput
-              placeholder="email"
-              value={email}
-              onChangeText={(newEmail) => setEmail(newEmail.toLowerCase())}
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              keyboardType="email-address"
-              style={[s.input, { flex: 1 }]}
-            />
-          </View>
+          {/* Card */}
+          <View style={[s.card, compactLayout && s.cardCompact]}>
+            <Text style={s.welcomeBack}>WELCOME IN</Text>
+            <Text style={s.signInTitle}>Sign Up</Text>
+            <Text style={s.subtitle}>Start your journey</Text>
 
-          {/* Password */}
-          <View style={s.inputRow}>
-            <MaterialCommunityIcons
-              name="lock-outline"
-              size={20}
-              color="rgba(255,255,255,0.5)"
-              style={s.inputIcon}
-            />
-            <TextInput
-              placeholder="password"
-              value={password}
-              onChangeText={(newPassword) => setPassword(newPassword)}
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              style={[s.input, { flex: 1 }]}
-            />
-            <Pressable
-              onPress={() => setShowPassword((v) => !v)}
-              style={s.eyeBtn}
-            >
+            {/* Full Name */}
+            <View style={s.inputRow}>
               <MaterialCommunityIcons
-                name={showPassword ? "eye-off-outline" : "eye-outline"}
+                name="account-box"
                 size={20}
                 color="rgba(255,255,255,0.5)"
+                style={s.inputIcon}
               />
-            </Pressable>
+              <TextInput
+                placeholder="John Doe"
+                value={fullname}
+                onChangeText={(newFullName) =>
+                  setFullname(newFullName)
+                }
+                placeholderTextColor="rgba(255,255,255,0.4)"
+                keyboardType="default"
+                autoCapitalize="none"
+                style={s.input}
+              />
+            </View>
+
+            {/* Email */}
+            <View style={s.inputRow}>
+              <MaterialCommunityIcons
+                name="email"
+                size={20}
+                color="rgba(255,255,255,0.5)"
+                style={s.inputIcon}
+              />
+              <TextInput
+                placeholder="email"
+                value={email}
+                onChangeText={(newEmail) => setEmail(newEmail.toLowerCase())}
+                placeholderTextColor="rgba(255,255,255,0.4)"
+                keyboardType="email-address"
+                style={[s.input, { flex: 1 }]}
+              />
+            </View>
+
+            {/* Password */}
+            <View style={s.inputRow}>
+              <MaterialCommunityIcons
+                name="lock-outline"
+                size={20}
+                color="rgba(255,255,255,0.5)"
+                style={s.inputIcon}
+              />
+              <TextInput
+                placeholder="password"
+                value={password}
+                onChangeText={(newPassword) => setPassword(newPassword)}
+                placeholderTextColor="rgba(255,255,255,0.4)"
+                secureTextEntry={!showPassword}
+                autoCapitalize="none"
+                style={[s.input, { flex: 1 }]}
+              />
+              <Pressable
+                onPress={() => setShowPassword((v) => !v)}
+                style={s.eyeBtn}
+              >
+                <MaterialCommunityIcons
+                  name={showPassword ? "eye-off-outline" : "eye-outline"}
+                  size={20}
+                  color="rgba(255,255,255,0.5)"
+                />
+              </Pressable>
+            </View>
+
+            {/* Continue */}
+            <TouchableOpacity
+              onPress={() =>
+                handleSignUp(fullname, email.trim().toLowerCase(), password)
+              }
+              style={s.continueBtn}
+              activeOpacity={0.85}
+              disabled={status === "submitting"}
+            >
+              <Text style={s.continueBtnText}>
+                {status === "submitting" ? "Creating..." : "Continue"}
+              </Text>
+            </TouchableOpacity>
+
+            {status === "error" ? (
+              <Text style={s.errorText}>{error}</Text>
+            ) : null}
+
+            {/* Apple */}
+            <TouchableOpacity
+              onPress={() => Alert.alert("does not currently work yet!")}
+              style={s.appleBtn}
+              activeOpacity={0.85}
+            >
+              <MaterialCommunityIcons name="apple" size={22} color="#000" />
+              <Text style={s.appleBtnText}>Sign in with Apple</Text>
+            </TouchableOpacity>
+
+            {/* Google */}
+            <TouchableOpacity
+              onPress={() => Alert.alert("does not currently work yet!")}
+              style={s.googleBtn}
+              activeOpacity={0.85}
+            >
+              <Text style={s.googleG}>G</Text>
+              <Text style={s.googleBtnText}>Sign in with Google</Text>
+            </TouchableOpacity>
           </View>
 
-          {/* Continue */}
-          <TouchableOpacity
-            onPress={() =>
-              handleSignUp(fullname, email.trim().toLowerCase(), password)
-            }
-            style={s.continueBtn}
-            activeOpacity={0.85}
-            disabled={status === "submitting"}
-          >
-            <Text style={s.continueBtnText}>
-              {status === "submitting" ? "Creating..." : "Continue"}
-            </Text>
-          </TouchableOpacity>
-
-          {status === "error" ? (
-            <Text style={s.errorText}>{error}</Text>
-          ) : null}
-
-          {/* Apple */}
-          <TouchableOpacity
-            onPress={() => Alert.alert("does not currently work yet!")}
-            style={s.appleBtn}
-            activeOpacity={0.85}
-          >
-            <MaterialCommunityIcons name="apple" size={22} color="#000" />
-            <Text style={s.appleBtnText}>Sign in with Apple</Text>
-          </TouchableOpacity>
-
-          {/* Google */}
-          <TouchableOpacity
-            onPress={() => Alert.alert("does not currently work yet!")}
-            style={s.googleBtn}
-            activeOpacity={0.85}
-          >
-            <Text style={s.googleG}>G</Text>
-            <Text style={s.googleBtnText}>Sign in with Google</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Footer */}
-        <View style={s.footer}>
-          <Text style={s.footerText}>Have an Account?</Text>
-          <Pressable>
-            <Link href={'/(auth)/login'} style={s.footerLink}>
-              Log In
-            </Link>
-          </Pressable>
-        </View>
+          {/* Footer */}
+          <View style={s.footer}>
+            <Text style={s.footerText}>Have an Account?</Text>
+            <Pressable>
+              <Link href={'/(auth)/login'} style={s.footerLink}>
+                Log In
+              </Link>
+            </Pressable>
+          </View>
+        </ScrollView>
       </ImageBackground>
     </SafeAreaView>
   );
@@ -196,19 +206,24 @@ export default function SignInScreen() {
 
 const s = StyleSheet.create({
   container: { flex: 1 },
-  bg: { flex: 1, justifyContent: "space-between", paddingBottom: 40 },
+  bg: { flex: 1 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1, justifyContent: "space-between", paddingBottom: 24 },
 
   logoWrap: { alignItems: "center", paddingTop: 70 },
+  logoWrapCompact: { paddingTop: 32 },
   logo: { width: 320, height: 180 },
 
   card: {
     width: "88%",
+    maxWidth: 420,
     alignSelf: "center",
     backgroundColor: CARD_BG,
     borderRadius: 24,
     padding: 24,
     marginTop: 32,
   },
+  cardCompact: { marginTop: 24 },
 
   welcomeBack: {
     fontFamily: "Sora_600SemiBold",

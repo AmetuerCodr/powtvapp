@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,10 +15,11 @@ import {
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import SearchBackground from "@/components/search-background";
+import { MaxContentWidth } from "@/styles";
 import { VideoCard } from "@/components/video-feed";
 import { getVideoAssets, searchVideoAssets } from "@/utils/getVideoAssets";
 import { getPlaylists, type PlaylistData } from "@/utils/playlists";
@@ -77,7 +79,13 @@ const CATEGORIES: {
   },
 ];
 
-function PlaylistCard({ playlist }: { playlist: PlaylistData }) {
+function PlaylistCard({
+  playlist,
+  width,
+}: {
+  playlist: PlaylistData;
+  width?: number;
+}) {
   const firstVideo = playlist.videos[0];
   const playbackId = firstVideo
     ? getPublicPlaybackId(firstVideo.playback_ids)
@@ -102,7 +110,10 @@ function PlaylistCard({ playlist }: { playlist: PlaylistData }) {
           params: { playlist_id: playlist.id },
         })
       }
-      style={searchComponentStyle.playlistCard}
+      style={[
+        searchComponentStyle.playlistCard,
+        width ? { width, marginBottom: 0 } : undefined,
+      ]}
     >
       <Image
         cachePolicy="memory-disk"
@@ -129,10 +140,28 @@ function PlaylistCard({ playlist }: { playlist: PlaylistData }) {
 
 export default function SearchScreen() {
   const { width } = useWindowDimensions();
-  const categoryCardWidth = (width - 48) / 2;
-  const [query, setQuery] = useState("");
-  const [searchTerm, setSearchTerm] = useState("");
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const desktop = Platform.OS === "web" && width >= 1024;
+  const contentWidth = desktop
+    ? Math.min(width - 216, 1920)
+    : Math.min(width, MaxContentWidth);
+  const horizontalPadding = desktop ? 24 : 16;
+  const gutter = desktop ? 20 : 12;
+  const columnCount = desktop
+    ? Math.max(2, Math.min(5, Math.floor((contentWidth - horizontalPadding * 2) / 300)))
+    : 2;
+  const cardWidth =
+    (contentWidth - horizontalPadding * 2 - gutter * (columnCount - 1)) /
+    columnCount;
+  const [query, setQuery] = useState(q ?? "");
+  const [searchTerm, setSearchTerm] = useState(() => normalizeSearchTerm(q ?? ""));
   const [featuredId, setFeaturedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const nextQuery = q ?? "";
+    setQuery(nextQuery);
+    setSearchTerm(normalizeSearchTerm(nextQuery));
+  }, [q]);
 
   const {
     data: results = [],
@@ -209,12 +238,65 @@ export default function SearchScreen() {
     });
   };
 
+  const categorySection = (
+    <>
+      <Text
+        accessibilityRole="header"
+        style={searchComponentStyle.sectionTitle}
+      >
+        Browse by category
+      </Text>
+      <View
+        style={[
+          searchComponentStyle.grid,
+          desktop && searchComponentStyle.desktopGrid,
+        ]}
+      >
+        {CATEGORIES.map((category) => (
+          <TouchableOpacity
+            key={category.category}
+            accessibilityLabel={`Browse ${category.category}`}
+            accessibilityRole="button"
+            activeOpacity={0.8}
+            onPress={() => openCategory(category.category)}
+            style={[
+              searchComponentStyle.cardWrap,
+              { width: cardWidth },
+              { backgroundColor: category.tint },
+            ]}
+          >
+            <Text style={searchComponentStyle.cardLabel}>
+              {category.label}
+            </Text>
+            <MaterialCommunityIcons
+              name={category.icon as any}
+              size={28}
+              color={category.iconColor}
+              style={searchComponentStyle.cardIcon}
+            />
+          </TouchableOpacity>
+        ))}
+      </View>
+    </>
+  );
+
   return (
     <View style={searchComponentStyle.root}>
-      <SearchBackground />
+      <View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFillObject,
+          desktop && searchComponentStyle.desktopBackground,
+        ]}
+      >
+        <SearchBackground />
+      </View>
       <SafeAreaView style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={searchComponentStyle.scroll}
+          contentContainerStyle={[
+            searchComponentStyle.scroll,
+            desktop && searchComponentStyle.desktopScroll,
+          ]}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
@@ -225,45 +307,57 @@ export default function SearchScreen() {
             Browse collections, worship, teachings and more
           </Text>
 
-          <View style={searchComponentStyle.searchBar}>
-            <Pressable
-              accessibilityLabel="Search videos"
-              accessibilityRole="button"
-              hitSlop={8}
-              onPress={submitSearch}
-              style={searchComponentStyle.searchButton}
-            >
-              <MaterialCommunityIcons name="magnify" size={22} color={GOLD} />
-            </Pressable>
-            <TextInput
-              accessibilityLabel="Search videos by title"
-              value={query}
-              onChangeText={changeQuery}
-              onSubmitEditing={submitSearch}
-              placeholder="Search video titles"
-              placeholderTextColor="rgba(255,255,255,0.35)"
-              returnKeyType="search"
-              style={searchComponentStyle.searchInput}
-            />
-            {query.length > 0 && (
+          {desktop ? null : (
+            <View style={searchComponentStyle.searchBar}>
               <Pressable
-                accessibilityLabel="Clear search"
+                accessibilityLabel="Search videos"
                 accessibilityRole="button"
                 hitSlop={8}
-                onPress={clearSearch}
+                onPress={submitSearch}
+                style={searchComponentStyle.searchButton}
               >
-                <MaterialCommunityIcons
-                  name="close-circle"
-                  size={18}
-                  color="rgba(255,255,255,0.5)"
-                />
+                <MaterialCommunityIcons name="magnify" size={22} color={GOLD} />
               </Pressable>
-            )}
-          </View>
+              <TextInput
+                accessibilityLabel="Search videos by title"
+                value={query}
+                onChangeText={changeQuery}
+                onSubmitEditing={submitSearch}
+                placeholder="Search video titles"
+                placeholderTextColor="rgba(255,255,255,0.35)"
+                returnKeyType="search"
+                style={searchComponentStyle.searchInput}
+              />
+              {query.length > 0 && (
+                <Pressable
+                  accessibilityLabel="Clear search"
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={clearSearch}
+                >
+                  <MaterialCommunityIcons
+                    name="close-circle"
+                    size={18}
+                    color="rgba(255,255,255,0.5)"
+                  />
+                </Pressable>
+              )}
+            </View>
+          )}
 
           {searchTerm ? (
-            <View style={searchComponentStyle.results}>
-              <Text style={searchComponentStyle.resultsTitle}>
+            <View
+              style={[
+                searchComponentStyle.results,
+                desktop && searchComponentStyle.desktopFlush,
+              ]}
+            >
+              <Text
+                style={[
+                  searchComponentStyle.resultsTitle,
+                  desktop && searchComponentStyle.desktopFlush,
+                ]}
+              >
                 Results for “{searchTerm}”
               </Text>
               {isLoading ? (
@@ -290,9 +384,21 @@ export default function SearchScreen() {
                   </Pressable>
                 </View>
               ) : results.length ? (
-                results.map((video) => (
-                  <VideoCard item={video} key={video.id} />
-                ))
+                <View
+                  style={[
+                    searchComponentStyle.resultGrid,
+                    desktop && searchComponentStyle.desktopGrid,
+                  ]}
+                >
+                  {results.map((video) => (
+                    <View
+                      key={video.id}
+                      style={desktop ? { width: cardWidth } : undefined}
+                    >
+                      <VideoCard desktop={desktop} item={video} />
+                    </View>
+                  ))}
+                </View>
               ) : (
                 <View style={searchComponentStyle.state}>
                   <Text style={searchComponentStyle.stateText}>
@@ -300,6 +406,11 @@ export default function SearchScreen() {
                   </Text>
                 </View>
               )}
+              {desktop ? (
+                <View style={searchComponentStyle.resultsCategories}>
+                  {categorySection}
+                </View>
+              ) : null}
             </View>
           ) : (
             <>
@@ -331,54 +442,41 @@ export default function SearchScreen() {
                     </Pressable>
                   </View>
                 ) : playlists.length ? (
-                  playlists.map((playlist) => (
-                    <PlaylistCard key={playlist.id} playlist={playlist} />
-                  ))
+                  <View style={desktop ? searchComponentStyle.desktopGrid : undefined}>
+                    {playlists.map((playlist) => (
+                      <PlaylistCard
+                        key={playlist.id}
+                        playlist={playlist}
+                        width={desktop ? cardWidth : undefined}
+                      />
+                    ))}
+                  </View>
                 ) : (
                   <Text style={searchComponentStyle.emptyPlaylists}>
                     No playlists yet.
                   </Text>
                 )}
               </View>
-              <Text
-                accessibilityRole="header"
-                style={searchComponentStyle.sectionTitle}
-              >
-                Browse by category
-              </Text>
-              <View style={searchComponentStyle.grid}>
-                {CATEGORIES.map((category) => (
-                  <TouchableOpacity
-                    key={category.category}
-                    accessibilityLabel={`Browse ${category.category}`}
-                    accessibilityRole="button"
-                    activeOpacity={0.8}
-                    onPress={() => openCategory(category.category)}
+              {categorySection}
+              {featuredVideo || isFeaturedLoading || featuredVideos.length ? (
+                <View
+                  style={[
+                    searchComponentStyle.featured,
+                    desktop && searchComponentStyle.desktopFlush,
+                  ]}
+                >
+                  <Text
                     style={[
-                      searchComponentStyle.cardWrap,
-                      { width: categoryCardWidth },
-                      { backgroundColor: category.tint },
+                      searchComponentStyle.featuredTitle,
+                      desktop && searchComponentStyle.desktopFlush,
                     ]}
                   >
-                    <Text style={searchComponentStyle.cardLabel}>
-                      {category.label}
-                    </Text>
-                    <MaterialCommunityIcons
-                      name={category.icon as any}
-                      size={28}
-                      color={category.iconColor}
-                      style={searchComponentStyle.cardIcon}
-                    />
-                  </TouchableOpacity>
-                ))}
-              </View>
-              {featuredVideo || isFeaturedLoading || featuredVideos.length ? (
-                <View style={searchComponentStyle.featured}>
-                  <Text style={searchComponentStyle.featuredTitle}>
                     Featured video
                   </Text>
                   {featuredVideo ? (
-                    <VideoCard item={featuredVideo} />
+                    <View style={desktop ? { width: cardWidth } : undefined}>
+                      <VideoCard desktop={desktop} item={featuredVideo} />
+                    </View>
                   ) : (
                     <View style={searchComponentStyle.featuredLoading}>
                       <ActivityIndicator color={GOLD} />
@@ -396,7 +494,18 @@ export default function SearchScreen() {
 
 const searchComponentStyle = StyleSheet.create({
   root: { flex: 1 },
-  scroll: { paddingHorizontal: 16, paddingBottom: 40 },
+  scroll: {
+    width: "100%",
+    maxWidth: MaxContentWidth,
+    alignSelf: "center",
+    paddingHorizontal: 16,
+    paddingBottom: 40,
+  },
+  desktopScroll: { maxWidth: 1920, paddingHorizontal: 24 },
+  desktopBackground: { opacity: 0.28 },
+  desktopFlush: { marginHorizontal: 0 },
+  desktopGrid: { flexDirection: "row", flexWrap: "wrap", gap: 20 },
+  resultsCategories: { marginTop: 32 },
 
   title: {
     fontFamily: "Sora_700Bold",
@@ -499,6 +608,7 @@ const searchComponentStyle = StyleSheet.create({
   cardIcon: { alignSelf: "flex-end" },
 
   results: { marginHorizontal: -12 },
+  resultGrid: { gap: 12 },
   resultsTitle: {
     marginHorizontal: 12,
     marginBottom: 12,

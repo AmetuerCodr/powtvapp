@@ -120,6 +120,10 @@ export const Typography = StyleSheet.create({
 
 // ─── Layout Helpers ───────────────────────────────────────────────────────────
 
+// The app is one phone-width column. On web, center it rather than stretching
+// a 9:16 video across a 1400px monitor.
+export const MaxContentWidth = 760;
+
 export const Layout = StyleSheet.create({
   screen: {
     flex: 1,

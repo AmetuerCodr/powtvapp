@@ -2,10 +2,12 @@ import { type ReactNode, useCallback, useMemo } from "react";
 import {
   ActivityIndicator,
   Pressable,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { FlashList } from "@shopify/flash-list";
@@ -24,7 +26,10 @@ import {
   getPublicPlaybackId,
   getVideoFeedItems,
   type VideoFeedItem,
+  getVideoFeedRows,
+  type VideoFeedRow,
 } from "@/utils/shorts";
+import { MaxContentWidth } from "@/styles";
 
 const COLORS = {
   bgBase: "#000000",
@@ -89,12 +94,18 @@ function formatPublishedDate(createdAt: string) {
   });
 }
 
-function ShortsShelfCard({ item }: { item: MuxAssetData }) {
+function ShortsShelfCard({
+  desktop,
+  item,
+}: {
+  desktop: boolean;
+  item: MuxAssetData;
+}) {
   const title = item.meta?.title || "Untitled Short";
   const thumbnailUrl = getThumbnailUrl(item, true);
 
   return (
-    <View style={styles.shortCard}>
+    <View style={[styles.shortCard, desktop && styles.desktopShortCard]}>
       <Link href="/(app)/watch" asChild>
         <Pressable
           accessibilityLabel={`Open Shorts feed from ${title}`}
@@ -126,10 +137,21 @@ function ShortsShelfCard({ item }: { item: MuxAssetData }) {
   );
 }
 
-function ShortsShelf({ videos }: { videos: MuxAssetData[] }) {
+function ShortsShelf({
+  desktop,
+  videos,
+}: {
+  desktop: boolean;
+  videos: MuxAssetData[];
+}) {
   return (
-    <View style={styles.shortsShelf}>
-      <View style={styles.shortsShelfHeader}>
+    <View style={[styles.shortsShelf, desktop && styles.desktopShortsShelf]}>
+      <View
+        style={[
+          styles.shortsShelfHeader,
+          desktop && styles.desktopShortsShelfHeader,
+        ]}
+      >
         <Text style={styles.shortsShelfTitle}>Shorts</Text>
         <Link href="/(app)/watch" asChild>
           <Pressable
@@ -142,42 +164,76 @@ function ShortsShelf({ videos }: { videos: MuxAssetData[] }) {
         </Link>
       </View>
       <ScrollView
-        contentContainerStyle={styles.shortsShelfContent}
+          contentContainerStyle={[
+            styles.shortsShelfContent,
+            desktop && styles.desktopShortsShelfContent,
+          ]}
         directionalLockEnabled
         horizontal
         showsHorizontalScrollIndicator={false}
       >
         {videos.map((video) => (
-          <ShortsShelfCard item={video} key={video.id} />
+          <ShortsShelfCard
+            desktop={desktop}
+            item={video}
+            key={video.id}
+          />
         ))}
       </ScrollView>
     </View>
   );
 }
 
-function VideoFeedSkeleton() {
+function VideoFeedSkeleton({ columns }: { columns: number }) {
+  const desktop = columns > 1;
   return (
-    <View
-      accessibilityLabel="Loading videos"
-      accessibilityRole="progressbar"
-    >
-      {SKELETON_CARD_KEYS.map((key) => (
-        <View key={key} style={styles.card}>
-          <View style={[styles.thumbWrap, styles.skeletonBlock]} />
-          <View style={styles.infoRow}>
-            <View style={[styles.avatar, styles.skeletonAvatar]} />
-            <View style={styles.skeletonText}>
-              <View style={[styles.skeletonBlock, styles.skeletonTitle]} />
-              <View style={[styles.skeletonBlock, styles.skeletonMeta]} />
+    <View accessibilityLabel="Loading videos" accessibilityRole="progressbar">
+      {desktop ? (
+        <View style={styles.desktopVideoRow}>
+          {Array.from({ length: columns }, (_, key) => (
+            <View key={key} style={[styles.card, styles.desktopCard]}>
+              <View
+                style={[
+                  styles.thumbWrap,
+                  styles.desktopThumbWrap,
+                  styles.skeletonBlock,
+                ]}
+              />
+              <View style={styles.infoRow}>
+                <View style={[styles.avatar, styles.skeletonAvatar]} />
+                <View style={styles.skeletonText}>
+                  <View style={[styles.skeletonBlock, styles.skeletonTitle]} />
+                  <View style={[styles.skeletonBlock, styles.skeletonMeta]} />
+                </View>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : (
+        SKELETON_CARD_KEYS.map((key) => (
+          <View key={key} style={styles.card}>
+            <View style={[styles.thumbWrap, styles.skeletonBlock]} />
+            <View style={styles.infoRow}>
+              <View style={[styles.avatar, styles.skeletonAvatar]} />
+              <View style={styles.skeletonText}>
+                <View style={[styles.skeletonBlock, styles.skeletonTitle]} />
+                <View style={[styles.skeletonBlock, styles.skeletonMeta]} />
+              </View>
             </View>
           </View>
-        </View>
-      ))}
+        ))
+      )}
     </View>
   );
 }
 
-export function VideoCard({ item }: { item: MuxAssetData }) {
+export function VideoCard({
+  desktop = false,
+  item,
+}: {
+  desktop?: boolean;
+  item: MuxAssetData;
+}) {
   const queryClient = useQueryClient();
   const title = item.meta?.title || "Untitled video";
   const thumbnailUrl = getThumbnailUrl(item);
@@ -199,9 +255,13 @@ export function VideoCard({ item }: { item: MuxAssetData }) {
         onPressIn={() =>
           queryClient.setQueryData(["mux-asset", item.id], item)
         }
-        style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+        style={
+          desktop ? { ...styles.card, ...styles.desktopCard } : styles.card
+        }
       >
-        <View style={styles.thumbWrap}>
+        <View
+          style={[styles.thumbWrap, desktop && styles.desktopThumbWrap]}
+        >
           <Image
             source={
               thumbnailUrl
@@ -248,6 +308,14 @@ export default function VideoFeed({
   pageSize = 15,
   title,
 }: VideoFeedProps) {
+  const { width } = useWindowDimensions();
+  const desktop = Platform.OS === "web" && width >= 1024;
+  const columns = desktop
+    ? Math.min(5, Math.max(2, Math.floor((width - 260) / 300)))
+    : 1;
+  const columnWidth = desktop
+    ? (Math.min(width - 216, 1920) - 48 - 20 * (columns - 1)) / columns
+    : undefined;
   const {
     data,
     fetchNextPage,
@@ -305,6 +373,10 @@ export default function VideoFeed({
           })),
     [groupShorts, videos],
   );
+  const feedRows = useMemo<VideoFeedRow<MuxAssetData>[]>(
+    () => getVideoFeedRows(feedItems, columns),
+    [columns, feedItems],
+  );
 
   const handleEndReached = useCallback(() => {
     if (hasNextPage && !isFetchNextPageError && !isFetchingNextPage) {
@@ -320,10 +392,15 @@ export default function VideoFeed({
   return (
     <SafeAreaView style={styles.root} edges={[]}>
       <FlashList
-        data={showSkeleton ? [] : feedItems}
+        data={showSkeleton ? [] : feedRows}
         getItemType={(item) => item.type}
         keyExtractor={(item) => item.key}
-        contentContainerStyle={styles.listContent}
+        style={desktop ? { ...styles.list, ...styles.desktopList } : styles.list}
+        contentContainerStyle={
+          desktop
+            ? [styles.listContent, styles.desktopListContent]
+            : styles.listContent
+        }
         refreshControl={
           <RefreshControl
             tintColor={COLORS.amber500}
@@ -332,11 +409,23 @@ export default function VideoFeed({
           />
         }
         drawDistance={600}
-        renderItem={({ item }: { item: FeedItem }) =>
+        renderItem={({ item }: { item: VideoFeedRow<MuxAssetData> }) =>
           item.type === "shorts" ? (
-            <ShortsShelf videos={item.videos} />
+            <ShortsShelf desktop={desktop} videos={item.videos} />
+          ) : desktop ? (
+            <View style={styles.desktopVideoRow}>
+              {item.videos.map((video) => (
+                <View key={video.id} style={{ width: columnWidth }}>
+                  <VideoCard desktop item={video} />
+                </View>
+              ))}
+            </View>
           ) : (
-            <VideoCard item={item.video} />
+            <>
+              {item.videos.map((video) => (
+                <VideoCard item={video} key={video.id} />
+              ))}
+            </>
           )
         }
         onEndReachedThreshold={0.7}
@@ -345,13 +434,22 @@ export default function VideoFeed({
           header || title ? (
             <>
               {header}
-              {title ? <Text style={styles.sectionTitle}>{title}</Text> : null}
+              {title ? (
+                <Text
+                  style={[
+                    styles.sectionTitle,
+                    desktop && styles.desktopSectionTitle,
+                  ]}
+                >
+                  {title}
+                </Text>
+              ) : null}
             </>
           ) : null
         }
         ListEmptyComponent={
           showSkeleton ? (
-            <VideoFeedSkeleton />
+            <VideoFeedSkeleton columns={columns} />
           ) : isLoading ? (
             null
           ) : (
@@ -392,9 +490,16 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: COLORS.bgBase,
   },
+  list: {
+    width: "100%",
+    maxWidth: MaxContentWidth,
+    alignSelf: "center",
+  },
+  desktopList: { maxWidth: 1920 },
   listContent: {
     paddingBottom: 20,
   },
+  desktopListContent: { paddingTop: 20, paddingBottom: 32 },
   sectionTitle: {
     marginHorizontal: 12,
     marginTop: 20,
@@ -402,6 +507,11 @@ const styles = StyleSheet.create({
     fontFamily: "Sora_700Bold",
     fontSize: 20,
     color: COLORS.textPrimary,
+  },
+  desktopSectionTitle: {
+    marginHorizontal: 24,
+    marginTop: 24,
+    marginBottom: 14,
   },
   stateContainer: {
     minHeight: 120,
@@ -445,12 +555,20 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 20,
   },
+  desktopVideoRow: {
+    flexDirection: "row",
+    gap: 20,
+    paddingHorizontal: 24,
+    marginBottom: 28,
+  },
+  desktopCard: { flex: 1, minWidth: 0, marginHorizontal: 0, marginBottom: 0 },
   cardPressed: {
     opacity: 0.8,
   },
   shortsShelf: {
     marginBottom: 20,
   },
+  desktopShortsShelf: { marginBottom: 28 },
   shortsShelfHeader: {
     minHeight: 44,
     marginHorizontal: 12,
@@ -458,6 +576,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
   },
+  desktopShortsShelfHeader: { marginHorizontal: 24 },
   shortsShelfTitle: {
     color: COLORS.textPrimary,
     fontFamily: "Sora_700Bold",
@@ -477,10 +596,12 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingHorizontal: 12,
   },
+  desktopShortsShelfContent: { paddingHorizontal: 24 },
   shortCard: {
     width: 148,
     flexShrink: 0,
   },
+  desktopShortCard: { width: 176 },
   shortCardButton: {
     width: "100%",
   },
@@ -507,6 +628,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: COLORS.bgElevated,
   },
+  desktopThumbWrap: { marginVertical: 0, marginBottom: 10 },
   thumb: {
     width: "100%",
     height: "100%",
