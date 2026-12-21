@@ -122,15 +122,19 @@ function DesktopSidebar() {
 
         return (
           <Link
-            accessibilityRole="link"
-            accessibilityState={{ selected }}
-            href={item.href}
-            key={item.label}
-            style={[
-              styles.sidebarLink,
-              selected && styles.sidebarLinkSelected,
-            ]}
-          >
+                     asChild
+                     href={item.href}
+                     key={item.label}
+                   >
+            <Pressable
+              accessibilityRole="link"
+              accessibilityState={{ selected }}
+              style={StyleSheet.flatten([
+                        styles.sidebarLink,
+                        selected && styles.sidebarLinkSelected,
+                    ])}
+            >
+              
             <MaterialCommunityIcons
               name={item.icon}
               size={23}
@@ -143,7 +147,8 @@ function DesktopSidebar() {
               ]}
             >
               {item.label}
-            </Text>
+              </Text>
+            </Pressable>
           </Link>
         );
       })}
@@ -238,7 +243,7 @@ export default function AppTabs() {
           tabBarIcon: ({ size }) => <Profile width={size} height={size} />,
         }}
       />
-      
+
         <Tabs.Screen
           name="category"
           options={{
@@ -330,6 +335,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   desktopSidebar: {
+    flexDirection: "column",
+    justifyContent: "flex-start",
     width: 216,
     paddingTop: 16,
     paddingHorizontal: 12,
@@ -341,8 +348,8 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
-    gap: 18,
-    paddingHorizontal: 14,
+    gap: 16,
+    padding: 14,
     borderRadius: 10,
   },
   sidebarLinkSelected: { backgroundColor: "#27272a" },
