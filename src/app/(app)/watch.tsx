@@ -1,8 +1,11 @@
+import VideoInteractions from "@/components/video-interactions";
+import VideoLoadingOverlay from "@/components/video-loading-overlay";
 import { useEvent } from "expo";
 import { Ionicons } from "@expo/vector-icons";
 import {
   FlashList,
   type FlashListProps,
+  type FlashListRef,
   type ListRenderItemInfo,
 } from "@shopify/flash-list";
 import {
@@ -12,7 +15,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
@@ -26,8 +29,10 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import {
+  memo,
   useCallback,
   useEffect,
   useMemo,
@@ -70,38 +75,9 @@ interface ShortPageProps {
   viewportHeight: number;
 }
 
-type ShortActionIcon =
-  | "thumbs-up-outline"
-  | "chatbubble-outline"
-  | "arrow-redo-outline";
-
-function ShortAction({
-  icon,
-  label,
-}: {
-  icon: ShortActionIcon;
-  label: string;
-}) {
-  return (
-    <Pressable
-      accessibilityHint="Coming soon"
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      onPress={() =>
-        Alert.alert("Coming soon", `${label} for Shorts is not connected yet.`)
-      }
-      style={styles.actionButton}
-    >
-      <View style={styles.actionIcon}>
-        <Ionicons color="#FFFFFF" name={icon} size={25} />
-      </View>
-      <Text style={styles.actionLabel}>{label}</Text>
-    </Pressable>
-  );
-}
-
 function ShortSaveAction({ assetId }: { assetId: string }) {
   const { session } = useSession();
+  const router = useRouter();
   const userId = session?.user.id ?? "";
   const queryClient = useQueryClient();
   const {
@@ -138,7 +114,7 @@ function ShortSaveAction({ assetId }: { assetId: string }) {
   });
   const savingThis =
     saveMutation.isPending && saveMutation.variables?.assetId === assetId;
-  const saveIsBusy = !userId || isSavedFetching || savingThis;
+  const saveIsBusy = isSavedFetching || savingThis;
 
   return (
     <Pressable
@@ -157,6 +133,10 @@ function ShortSaveAction({ assetId }: { assetId: string }) {
       }}
       disabled={saveIsBusy}
       onPress={() => {
+        if (!userId) {
+          router.push("/(auth)/login");
+          return;
+        }
         if (isSavedError) void refetchSaved();
         else
           saveMutation.mutate({
@@ -200,7 +180,7 @@ function ShortSaveAction({ assetId }: { assetId: string }) {
   );
 }
 
-function ShortPage({
+const ShortPage = memo(function ShortPage({
   appIsActive,
   isActive,
   routeIsFocused,
@@ -210,7 +190,9 @@ function ShortPage({
   const [pausedAssetId, setPausedAssetId] = useState<string>();
   const insets = useSafeAreaInsets();
   const pageRef = useRef<View>(null);
+  const webVideoRef = useRef<HTMLVideoElement | null>(null);
   const [hlsReady, setHlsReady] = useState(false);
+  const [renderedPlaybackId, setRenderedPlaybackId] = useState<string>();
   const manuallyPaused = pausedAssetId === short.asset.id;
   const title =
     typeof short.asset.meta?.title === "string"
@@ -228,6 +210,10 @@ function ShortPage({
     status: player.status,
   });
   const hasPlaybackError = playerState.status === "error";
+  const showPoster = renderedPlaybackId !== short.playbackId;
+  const showSpinner =
+    isActive && !manuallyPaused &&
+    (showPoster || playerState.status === "loading");
   const shouldPlay =
     isActive &&
     routeIsFocused &&
@@ -240,19 +226,57 @@ function ShortPage({
   useEffect(() => {
     if (Platform.OS !== "web" || !isActive) return;
     setHlsReady(false);
-    return attachHls(pageRef.current, streamUrl, () => setHlsReady(true));
+    setRenderedPlaybackId(undefined);
+    const detach = attachHls(pageRef.current, streamUrl, (video) => {
+      webVideoRef.current = video;
+      setHlsReady(true);
+    });
+    return () => {
+      webVideoRef.current = null;
+      detach();
+    };
   }, [isActive, streamUrl]);
 
   useEffect(() => {
-    if (shouldPlay) player.play();
-    else player.pause();
-
+    let current = true;
+    if (shouldPlay) {
+      if (Platform.OS === "web") {
+        const video = webVideoRef.current;
+        if (hlsReady && video?.paused) {
+          void video.play().catch(() => {
+            if (current && video.paused) setPausedAssetId(short.asset.id);
+          });
+        }
+      } else {
+        player.play();
+      }
+    } else {
+      player.pause();
+    }
     if (!isActive || !routeIsFocused || !appIsActive) {
-      player.currentTime = 0;
+      if (player.currentTime > 0) player.currentTime = 0;
       setPausedAssetId(undefined);
     }
-    // hlsReady re-runs this once the web stream is attached and playable.
-  }, [appIsActive, hlsReady, isActive, player, routeIsFocused, shouldPlay]);
+    return () => { current = false; };
+  }, [appIsActive, hlsReady, isActive, player, routeIsFocused, shouldPlay, short.asset.id]);
+
+  const togglePlayback = () => {
+    const video = webVideoRef.current;
+    if (video?.paused) {
+      // Safari needs the unmuted play request inside this tap handler.
+      setPausedAssetId(undefined);
+      void video.play().catch(() => {
+        if (webVideoRef.current === video && video.paused) {
+          setPausedAssetId(short.asset.id);
+        }
+      });
+      return;
+    }
+
+    setPausedAssetId((current) =>
+      current === short.asset.id ? undefined : short.asset.id,
+    );
+  };
 
   return (
     <View
@@ -263,10 +287,23 @@ function ShortPage({
     >
       <VideoView
         contentFit="cover"
+        fullscreenOptions={{ enable: false }}
+        key={short.playbackId}
         nativeControls={false}
+        onFirstFrameRender={() => setRenderedPlaybackId(short.playbackId)}
+        playsInline
         player={player}
         style={StyleSheet.absoluteFill}
+        surfaceType={Platform.OS === "android" ? "textureView" : undefined}
       />
+
+      {!hasPlaybackError && (showPoster || showSpinner) ? (
+        <VideoLoadingOverlay
+          contentFit="cover"
+          playbackId={showPoster ? short.playbackId : undefined}
+          showSpinner={showSpinner}
+        />
+      ) : null}
 
       <Pressable
         accessibilityHint={
@@ -281,23 +318,9 @@ function ShortPage({
         }
         accessibilityRole="button"
         disabled={!isActive || hasPlaybackError}
-        onPress={() =>
-          setPausedAssetId((current) =>
-            current === short.asset.id ? undefined : short.asset.id,
-          )
-        }
+        onPress={togglePlayback}
         style={StyleSheet.absoluteFill}
       >
-        {isActive &&
-        (playerState.status === "idle" ||
-          playerState.status === "loading") ? (
-          <ActivityIndicator
-            color="#FFFFFF"
-            size="large"
-            style={styles.centerIndicator}
-          />
-        ) : null}
-
         {manuallyPaused ? (
           <View style={styles.pauseIndicator}>
             <Ionicons color="#FFFFFF" name="play" size={38} />
@@ -343,15 +366,13 @@ function ShortPage({
             { bottom: Math.max(insets.bottom, 16) + 104 },
           ]}
         >
-          <ShortAction icon="thumbs-up-outline" label="Like" />
-          <ShortAction icon="chatbubble-outline" label="Comments" />
-          <ShortAction icon="arrow-redo-outline" label="Share" />
+          <VideoInteractions assetId={short.asset.id} title={title} />
           <ShortSaveAction assetId={short.asset.id} />
         </View>
       ) : null}
     </View>
   );
-}
+});
 
 export default function ShortsScreen() {
   const [appState, setAppState] = useState<AppStateStatus>(
@@ -360,6 +381,8 @@ export default function ShortsScreen() {
   const [activeAssetId, setActiveAssetId] = useState<string>();
   const [routeIsFocused, setRouteIsFocused] = useState(false);
   const [viewportHeight, setViewportHeight] = useState(0);
+  const { width: windowWidth } = useWindowDimensions();
+  const listRef = useRef<FlashListRef<Short>>(null);
   const insets = useSafeAreaInsets();
 
   const {
@@ -458,7 +481,7 @@ export default function ShortsScreen() {
     if (visibleShort) setActiveAssetId(visibleShort.asset.id);
   }).current;
   const viewabilityConfig = useRef({
-    itemVisiblePercentThreshold: 80,
+    itemVisiblePercentThreshold: 75,
   }).current;
 
   const renderShort = useCallback(
@@ -489,15 +512,20 @@ export default function ShortsScreen() {
 
       {showList ? (
         <FlashList
+          ref={listRef}
+          automaticallyAdjustContentInsets={false}
           bounces={false}
           data={shorts}
+          decelerationRate={Platform.OS === "web" ? undefined : "fast"}
+          disableIntervalMomentum={Platform.OS !== "web"}
           extraData={`${activeAssetId}:${appState}:${routeIsFocused}`}
           keyExtractor={({ asset }) => asset.id}
           onViewableItemsChanged={onViewableItemsChanged}
           overScrollMode="never"
-          pagingEnabled
+          pagingEnabled={Platform.OS === "web"}
           renderItem={renderShort}
           showsVerticalScrollIndicator={false}
+          snapToInterval={Platform.OS === "web" ? undefined : viewportHeight}
           style={styles.list}
           viewabilityConfig={viewabilityConfig}
         />
@@ -526,6 +554,17 @@ export default function ShortsScreen() {
           )}
         </View>
       )}
+      {Platform.OS === "web" && windowWidth >= 800 && showList ? (
+        <View style={styles.desktopNavigation}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Previous Short" disabled={activeIndex <= 0} onPress={() => listRef.current?.scrollToIndex({ index: activeIndex - 1, animated: true })} style={[styles.navigationButton, activeIndex <= 0 && styles.navigationButtonDisabled]}>
+            <Ionicons name="chevron-up" size={24} color="#FFFFFF" />
+          </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Next Short" disabled={activeIndex < 0 || activeIndex >= shorts.length - 1} onPress={() => listRef.current?.scrollToIndex({ index: activeIndex + 1, animated: true })} style={[styles.navigationButton, (activeIndex < 0 || activeIndex >= shorts.length - 1) && styles.navigationButtonDisabled]}>
+                  <Ionicons name="chevron-down" size={24} color="#FFFFFF" />
+              </Pressable>
+        </View>
+      ) : null}
+
 
       {isFetchingNextPage ? (
         <ActivityIndicator
@@ -554,6 +593,9 @@ export default function ShortsScreen() {
 }
 
 const styles = StyleSheet.create({
+  desktopNavigation: { position: "absolute", right: -60, top: "50%", marginTop: -52, gap: 8, zIndex: 10 },
+  navigationButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" },
+  navigationButtonDisabled: { opacity: 0.35 },
   root: {
     flex: 1,
     width: "100%",
@@ -568,9 +610,7 @@ const styles = StyleSheet.create({
     width: "100%",
     overflow: "hidden",
     backgroundColor: "#000000",
-  },
-  centerIndicator: {
-    ...StyleSheet.absoluteFillObject,
+    ...Platform.select({ web: { scrollSnapAlign: "start" } }),
   },
   pauseIndicator: {
     position: "absolute",

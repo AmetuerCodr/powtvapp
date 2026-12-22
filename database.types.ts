@@ -455,6 +455,8 @@ export type Database = {
         }
         Relationships: []
       }
+      asset_likes: { Row: { asset_id: string; user_id: string; created_at: string }; Insert: { asset_id: string; user_id: string; created_at?: string }; Update: { asset_id?: string; user_id?: string; created_at?: string }; Relationships: [] };
+      asset_comments: { Row: { id: string; asset_id: string; user_id: string; body: string; created_at: string }; Insert: { id?: string; asset_id: string; user_id: string; body: string; created_at?: string }; Update: { id?: string; asset_id?: string; user_id?: string; body?: string; created_at?: string }; Relationships: [] };
       saved_videos: {
         Row: {
           asset_id: string

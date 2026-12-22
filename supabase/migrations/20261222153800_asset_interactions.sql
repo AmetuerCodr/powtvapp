@@ -1,0 +1,16 @@
+create table public.asset_likes (asset_id text not null references mux.assets(id) on delete cascade, user_id uuid not null references auth.users(id) on delete cascade, created_at timestamptz not null default now(), primary key (asset_id, user_id));
+create table public.asset_comments (id uuid primary key default gen_random_uuid(), asset_id text not null references mux.assets(id) on delete cascade, user_id uuid not null references auth.users(id) on delete cascade, body text not null check (char_length(btrim(body)) between 1 and 1000), created_at timestamptz not null default now());
+create index asset_comments_asset_created_idx on public.asset_comments (asset_id, created_at desc);
+alter table public.asset_likes enable row level security;
+alter table public.asset_comments enable row level security;
+revoke all on public.asset_likes, public.asset_comments from anon, authenticated;
+grant select, delete on public.asset_likes, public.asset_comments to authenticated;
+grant insert (asset_id, user_id) on public.asset_likes to authenticated;
+grant insert (asset_id, user_id, body) on public.asset_comments to authenticated;
+grant all on public.asset_likes, public.asset_comments to service_role;
+create policy "Users read their video likes" on public.asset_likes for select to authenticated using ((select auth.uid()) = user_id);
+create policy "Users like videos" on public.asset_likes for insert to authenticated with check ((select auth.uid()) = user_id and exists (select 1 from mux.assets as asset where asset.id = asset_likes.asset_id));
+create policy "Users remove their video likes" on public.asset_likes for delete to authenticated using ((select auth.uid()) = user_id);
+create policy "Members read video comments" on public.asset_comments for select to authenticated using (true);
+create policy "Users comment on videos" on public.asset_comments for insert to authenticated with check ((select auth.uid()) = user_id and exists (select 1 from mux.assets as asset where asset.id = asset_comments.asset_id));
+create policy "Users delete their video comments" on public.asset_comments for delete to authenticated using ((select auth.uid()) = user_id);

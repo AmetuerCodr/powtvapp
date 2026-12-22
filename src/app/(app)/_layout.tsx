@@ -19,6 +19,7 @@ import Search from "@/components/icons/Search";
 import Watch from "@/components/icons/Watch";
 import Library from "@/components/icons/Library";
 import Profile from "@/components/icons/Profile";
+import { useSession } from "@/context/auth";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,6 +43,7 @@ const desktopLinks = [
 ] as const;
 
 function DesktopHeader() {
+  const { session } = useSession();
   const [query, setQuery] = useState("");
   const { q } = useGlobalSearchParams<{ q?: string }>();
   const router = useRouter();
@@ -94,15 +96,16 @@ function DesktopHeader() {
       <View style={styles.headerProfileSlot}>
         <Link href="/(app)/profile" asChild>
           <Pressable
-            accessibilityLabel="Open profile"
+            accessibilityLabel={session ? "Open profile" : "Log in or create an account"}
             accessibilityRole="link"
             style={styles.headerProfileButton}
           >
             <MaterialCommunityIcons
-              name="account-circle-outline"
+              name={session ? "account-circle-outline" : "account-plus-outline"}
               size={27}
               color="#fafafa"
             />
+            <Text style={styles.headerProfileLabel}>{session ? "Profile" : "Log in"}</Text>
           </Pressable>
         </Link>
       </View>
@@ -121,20 +124,12 @@ function DesktopSidebar() {
           : pathname.startsWith(item.path);
 
         return (
-          <Link
-                     asChild
-                     href={item.href}
-                     key={item.label}
-                   >
+          <Link href={item.href} key={item.label} asChild>
             <Pressable
               accessibilityRole="link"
               accessibilityState={{ selected }}
-              style={StyleSheet.flatten([
-                        styles.sidebarLink,
-                        selected && styles.sidebarLinkSelected,
-                    ])}
+              style={StyleSheet.flatten([styles.sidebarLink, selected && styles.sidebarLinkSelected])}
             >
-              
             <MaterialCommunityIcons
               name={item.icon}
               size={23}
@@ -148,7 +143,7 @@ function DesktopSidebar() {
             >
               {item.label}
               </Text>
-            </Pressable>
+          </Pressable>
           </Link>
         );
       })}
@@ -195,6 +190,13 @@ export default function AppTabs() {
                   contentFit="contain"
                 />
             ),
+          headerRight: () => (
+            <Link href="/(app)/profile" asChild>
+              <Pressable accessibilityLabel="Open account" accessibilityRole="link" style={styles.mobileAccountButton}>
+                <MaterialCommunityIcons name="account-circle-outline" size={25} color="#fafafa" />
+              </Pressable>
+            </Link>
+          ),
           title: "Home",
 
           // tabBarStyle: { display: "none" },
@@ -329,11 +331,15 @@ const styles = StyleSheet.create({
     paddingRight: 24,
   },
   headerProfileButton: {
-    width: 44,
+    minWidth: 44,
     height: 44,
+    paddingHorizontal: 12,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
   },
+  headerProfileLabel: { color: "#fafafa", fontFamily: "Sora_600SemiBold", fontSize: 13, marginLeft: 8 },
+  mobileAccountButton: { marginRight: 16, padding: 6 },
   desktopSidebar: {
     flexDirection: "column",
     justifyContent: "flex-start",
@@ -348,8 +354,8 @@ const styles = StyleSheet.create({
     minHeight: 48,
     flexDirection: "row",
     alignItems: "center",
-    gap: 16,
-    padding: 14,
+    gap: 12,
+    paddingHorizontal: 14,
     borderRadius: 10,
   },
   sidebarLinkSelected: { backgroundColor: "#27272a" },

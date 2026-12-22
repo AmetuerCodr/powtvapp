@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSession } from "@/context/auth";
 import {
   Text,
@@ -10,35 +10,34 @@ import {
   Image,
   TouchableOpacity,
   Pressable,
-  Alert,
 } from "react-native";
-import { ImageBackground, useImage } from "expo-image";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { router } from "expo-router";
 
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Link } from "expo-router";
-const image = require("../../../assets/images/sign-in.jpg");
+import AuthBackground from "@/components/auth-background";
 const logo = require("../../../assets/images/pow-tv-fulllogo.png");
 
-const GOLD = "#E8A020";
-const CARD_BG = "rgba(45, 15, 38, 0.88)";
-const INPUT_BG = "rgba(255,255,255,0.08)";
-const INPUT_BORDER = "rgba(255,255,255,0.18)";
+const GOLD = "#f5a100";
+const CARD_BG = "#18181b";
+const INPUT_BG = "#09090b";
+const INPUT_BORDER = "#3f3f46";
 
 export default function SignInScreen() {
   const { height } = useWindowDimensions();
   const compactLayout = height < 840;
-  // useImage preloads + decodes the asset once; ImageBackground gets the
-  // ready native ref instead of decoding on first paint.
-  const bg = useImage(image);
-  const { signUp } = useSession();
+  const { session, isRecovering, signUp } = useSession();
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullname, setFullname] = useState("");
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (session && !isRecovering) router.replace("/(app)");
+  }, [isRecovering, router, session]);
 
   type Status = "idle" | "submitting" | "error";
 
@@ -65,7 +64,8 @@ export default function SignInScreen() {
   return (
 
     <SafeAreaView style={s.container}>
-      <ImageBackground source={bg} contentFit="cover" style={s.bg}>
+      <View style={s.bg}>
+        <AuthBackground />
         <ScrollView
           contentContainerStyle={s.content}
           keyboardShouldPersistTaps="handled"
@@ -87,7 +87,7 @@ export default function SignInScreen() {
               <MaterialCommunityIcons
                 name="account-box"
                 size={20}
-                color="rgba(255,255,255,0.5)"
+                color="#71717a"
                 style={s.inputIcon}
               />
               <TextInput
@@ -96,7 +96,7 @@ export default function SignInScreen() {
                 onChangeText={(newFullName) =>
                   setFullname(newFullName)
                 }
-                placeholderTextColor="rgba(255,255,255,0.4)"
+                placeholderTextColor="#52525b"
                 keyboardType="default"
                 autoCapitalize="none"
                 style={s.input}
@@ -108,14 +108,14 @@ export default function SignInScreen() {
               <MaterialCommunityIcons
                 name="email"
                 size={20}
-                color="rgba(255,255,255,0.5)"
+                color="#71717a"
                 style={s.inputIcon}
               />
               <TextInput
                 placeholder="email"
                 value={email}
                 onChangeText={(newEmail) => setEmail(newEmail.toLowerCase())}
-                placeholderTextColor="rgba(255,255,255,0.4)"
+                placeholderTextColor="#52525b"
                 keyboardType="email-address"
                 style={[s.input, { flex: 1 }]}
               />
@@ -126,14 +126,14 @@ export default function SignInScreen() {
               <MaterialCommunityIcons
                 name="lock-outline"
                 size={20}
-                color="rgba(255,255,255,0.5)"
+                color="#71717a"
                 style={s.inputIcon}
               />
               <TextInput
                 placeholder="password"
                 value={password}
                 onChangeText={(newPassword) => setPassword(newPassword)}
-                placeholderTextColor="rgba(255,255,255,0.4)"
+                placeholderTextColor="#52525b"
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 style={[s.input, { flex: 1 }]}
@@ -145,7 +145,7 @@ export default function SignInScreen() {
                 <MaterialCommunityIcons
                   name={showPassword ? "eye-off-outline" : "eye-outline"}
                   size={20}
-                  color="rgba(255,255,255,0.5)"
+                  color="#71717a"
                 />
               </Pressable>
             </View>
@@ -168,38 +168,17 @@ export default function SignInScreen() {
               <Text style={s.errorText}>{error}</Text>
             ) : null}
 
-            {/* Apple */}
-            <TouchableOpacity
-              onPress={() => Alert.alert("does not currently work yet!")}
-              style={s.appleBtn}
-              activeOpacity={0.85}
-            >
-              <MaterialCommunityIcons name="apple" size={22} color="#000" />
-              <Text style={s.appleBtnText}>Sign in with Apple</Text>
-            </TouchableOpacity>
-
-            {/* Google */}
-            <TouchableOpacity
-              onPress={() => Alert.alert("does not currently work yet!")}
-              style={s.googleBtn}
-              activeOpacity={0.85}
-            >
-              <Text style={s.googleG}>G</Text>
-              <Text style={s.googleBtnText}>Sign in with Google</Text>
-            </TouchableOpacity>
           </View>
 
           {/* Footer */}
           <View style={s.footer}>
             <Text style={s.footerText}>Have an Account?</Text>
-            <Pressable>
-              <Link href={'/(auth)/login'} style={s.footerLink}>
-                Log In
-              </Link>
-            </Pressable>
+            <Link href="/(auth)/login" style={s.footerLink}>
+              Log In
+            </Link>
           </View>
         </ScrollView>
-      </ImageBackground>
+      </View>
     </SafeAreaView>
   );
 }
@@ -235,13 +214,13 @@ const s = StyleSheet.create({
   signInTitle: {
     fontFamily: "Sora_700Bold",
     fontSize: 28,
-    color: "#fff",
+    color: "#fafafa",
     marginBottom: 4,
   },
   subtitle: {
     fontFamily: "Sora_400Regular",
     fontSize: 13,
-    color: "rgba(255,255,255,0.5)",
+    color: "#71717a",
     marginBottom: 24,
   },
 
@@ -261,7 +240,7 @@ const s = StyleSheet.create({
     flex: 1,
     fontFamily: "Sora_400Regular",
     fontSize: 14,
-    color: "#fff",
+    color: "#fafafa",
   },
   eyeBtn: { padding: 4 },
 
@@ -285,50 +264,14 @@ const s = StyleSheet.create({
   continueBtnText: {
     fontFamily: "Sora_700Bold",
     fontSize: 15,
-    color: "#fff",
+    color: "#fafafa",
   },
   errorText: {
     fontFamily: "Sora_400Regular",
     fontSize: 13,
-    color: "tomato",
+    color: "#b45309",
     textAlign: "center",
     marginBottom: 8,
-  },
-
-  appleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    height: 52,
-    marginBottom: 12,
-    gap: 10,
-  },
-  appleBtnText: {
-    fontFamily: "Sora_600SemiBold",
-    fontSize: 15,
-    color: "#000",
-  },
-
-  googleBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#fff",
-    borderRadius: 12,
-    height: 52,
-    gap: 10,
-  },
-  googleG: {
-    fontSize: 18,
-    fontWeight: "bold",
-    color: "#4285F4",
-  },
-  googleBtnText: {
-    fontFamily: "Sora_600SemiBold",
-    fontSize: 15,
-    color: "#333",
   },
 
   footer: {
@@ -341,7 +284,7 @@ const s = StyleSheet.create({
   footerText: {
     fontFamily: "Sora_400Regular",
     fontSize: 14,
-    color: "rgba(255,255,255,0.7)",
+    color: "#a1a1aa",
   },
   footerLink: {
     fontFamily: "Sora_600SemiBold",

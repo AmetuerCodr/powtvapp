@@ -8,28 +8,31 @@ type Container = { querySelector?: (selector: string) => HTMLVideoElement | null
 export function attachHls(
   container: unknown,
   url: string,
-  onReady: () => void,
+  onReady: (video: HTMLVideoElement) => void,
 ): () => void {
   const video = (container as Container | null)?.querySelector?.("video");
   if (!video) return () => {};
 
-  // hls.js handles HLS everywhere the native implementation doesn't (i.e. Chrome).
-  if (Hls.isSupported()) {
-    const hls = new Hls();
-    hls.on(Hls.Events.MANIFEST_PARSED, onReady);
-    hls.loadSource(url);
-    hls.attachMedia(video);
-    return () => hls.destroy();
-  }
+  // Set inline playback before attaching the source, including on recycled views.
+  video.playsInline = true;
 
-  // No hls.js available → fall back to native HLS (Safari reports "probably").
-  if (video.canPlayType("application/vnd.apple.mpegurl") === "probably") {
+  // Safari can play the HLS stream and its audio directly.
+  if (video.canPlayType("application/vnd.apple.mpegurl")) {
+    video.preload = "metadata";
     video.src = url;
-    video.addEventListener("loadedmetadata", onReady, { once: true });
+    onReady(video);
     return () => {
       video.removeAttribute("src");
       video.load();
     };
+  }
+
+  if (Hls.isSupported()) {
+    const hls = new Hls();
+    hls.on(Hls.Events.MANIFEST_PARSED, () => onReady(video));
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    return () => hls.destroy();
   }
 
   return () => {};

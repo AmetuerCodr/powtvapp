@@ -1,7 +1,10 @@
 import "../global.css";
 import { useEffect } from "react";
 import { SplashScreen, Stack } from "expo-router";
+import Head from "expo-router/head";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
+import { Platform } from "react-native";
 import {
   useFonts,
   Sora_400Regular,
@@ -13,7 +16,7 @@ import { SessionProvider, useSession } from "@/context/auth";
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigator() {
-  const { session, isLoading, isRecovering } = useSession();
+  const { isLoading } = useSession();
   // Fonts load once here — registered app-wide, screens just use fontFamily strings.
   const [fontsLoaded] = useFonts({ Sora_400Regular, Sora_600SemiBold, Sora_700Bold });
 
@@ -25,10 +28,6 @@ function RootNavigator() {
   // Splash stays up until fonts + auth state are ready — no white flash.
   if (!ready) return null;
 
-  // A recovery session is authenticated but must stay in (auth) so the user
-  // can set a new password — treat it as "not logged in" for routing.
-  const loggedIn = true || (!!session && !isRecovering);
-
   return (
       <Stack
         screenOptions={{
@@ -36,21 +35,29 @@ function RootNavigator() {
           contentStyle: { backgroundColor: "#000" },
         }}
       >
-        <Stack.Protected guard={loggedIn}>
-          <Stack.Screen name="(app)" />
-        </Stack.Protected>
-
-        <Stack.Protected guard={!loggedIn}>
+        {/* Browsing remains public; keep auth routes available from Profile. */}
+        <Stack.Screen name="(app)" />
         <Stack.Screen name="(auth)" />
-
-        </Stack.Protected>
       </Stack>
   );
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (Platform.OS !== "web") {
+      void SystemUI.setBackgroundColorAsync("#000000").catch((error) => {
+        console.warn("Could not set the app background color", error);
+      });
+    }
+  }, []);
+
   return (
     <SessionProvider>
+      {Platform.OS === "web" ? (
+        <Head>
+          <meta name="theme-color" content="#000000" />
+        </Head>
+      ) : null}
       <StatusBar style="light" />
       <RootNavigator />
     </SessionProvider>

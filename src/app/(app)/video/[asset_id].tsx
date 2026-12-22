@@ -1,3 +1,5 @@
+import VideoInteractions from "@/components/video-interactions";
+import VideoLoadingOverlay from "@/components/video-loading-overlay";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEvent } from "expo";
@@ -152,18 +154,20 @@ export default function WatchScreen() {
 
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  // On web every desktop window is wider than tall — that must not be read as
-  // "phone rotated to landscape", or the page renders as a bare fullscreen player.
-  const isLandscape = Platform.OS !== "web" && width > height;
   const [showControls, setShowControls] = useState(false);
+  const [renderedSource, setRenderedSource] = useState<string | null>(null);
+  const [needsUserPlay, setNeedsUserPlay] = useState(false);
+  const [failedSource, setFailedSource] = useState<string | null>(null);
 
   // Mirrors of player settings that don't emit their own events,
   // kept in state only so the UI can show the current value.
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const isLandscape = Platform.OS !== "web" && isFullscreen && width > height;
 
   const isFocusedRef = useRef(false);
-  const videoContainerRef = useRef<View>(null);
+  const [webVideoContainer, setWebVideoContainer] = useState<View | null>(null);
+  const webVideoRef = useRef<HTMLVideoElement | null>(null);
 
   const {
     data: isSaved,
@@ -194,6 +198,15 @@ export default function WatchScreen() {
   const player = useVideoPlayer(null, (player) => {
     player.timeUpdateEventInterval = 0.5;
   });
+  const { status: playbackStatus } = useEvent(player, "statusChange", {
+    status: player.status,
+  });
+  const hasPlaybackError =
+    Boolean(videoSource) &&
+    (failedSource === videoSource || playbackStatus === "error");
+  const showPoster = renderedSource !== videoSource;
+  const showSpinner =
+    !needsUserPlay && (showPoster || playbackStatus === "loading");
 
   const sourceLoad = useEvent(player, "sourceLoad", {
     videoSource: null,
@@ -211,13 +224,26 @@ export default function WatchScreen() {
     player.pause();
     player.subtitleTrack = null;
     if (!videoSource) return;
+    setNeedsUserPlay(false);
+    setFailedSource(null);
 
-    // Web: Chrome can't play HLS, so hls.js loads the stream into the <video>
-    // that expo-video rendered. The player object still drives play/pause/seek.
     if (Platform.OS === "web") {
-      return attachHls(videoContainerRef.current, videoSource, () => {
-        if (active && isFocusedRef.current) player.play();
+      if (!webVideoContainer) return;
+      const detach = attachHls(webVideoContainer, videoSource, (video) => {
+        webVideoRef.current = video;
+        if (isFocusedRef.current) {
+          // Browsers can reject audible autoplay. The visible play button
+          // lets the viewer start the same video from a tap.
+          void video.play().catch((playError: DOMException) => {
+            if (webVideoRef.current !== video) return;
+            if (playError.name === "NotAllowedError") setNeedsUserPlay(true);
+          });
+        }
       });
+      return () => {
+        webVideoRef.current = null;
+        detach();
+      };
     }
 
     player
@@ -225,13 +251,17 @@ export default function WatchScreen() {
       .then(() => {
         if (active && isFocusedRef.current) player.play();
       })
-      .catch((loadError) => console.warn("video load error", loadError));
+      .catch((loadError) => {
+        if (!active) return;
+        setFailedSource(videoSource);
+        console.warn("video load error", loadError);
+      });
 
     return () => {
       active = false;
       player.pause();
     };
-  }, [videoSource, player]);
+  }, [videoSource, player, webVideoContainer]);
 
   useEffect(() => {
     if (sourceLoad.videoSource) player.subtitleTrack = null;
@@ -267,6 +297,20 @@ export default function WatchScreen() {
   });
 
   const togglePlayPause = () => {
+    const video = webVideoRef.current;
+    if (Platform.OS === "web") {
+      if (video?.paused) {
+        void video.play().then(
+          () => {
+            if (webVideoRef.current === video) setNeedsUserPlay(false);
+          },
+          () => {
+            if (webVideoRef.current === video) setNeedsUserPlay(true);
+          },
+        );
+      } else video?.pause();
+      return;
+    }
     if (player.playing) {
       player.pause();
     } else {
@@ -289,19 +333,11 @@ export default function WatchScreen() {
   };
 
   const toggleFullscreen = async () => {
-    // Browsers only honour an orientation lock inside real fullscreen, which
-    // this player never requests — so on web just flip the button state.
-    if (Platform.OS !== "web") {
-      if (!isFullscreen) {
-        await ScreenOrientation.lockAsync(
-          ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
-        );
-      } else {
-        await ScreenOrientation.lockAsync(
-          ScreenOrientation.OrientationLock.PORTRAIT_UP,
-        );
-      }
-    }
+    await ScreenOrientation.lockAsync(
+      isFullscreen
+        ? ScreenOrientation.OrientationLock.PORTRAIT_UP
+        : ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
+    );
     setIsFullscreen(!isFullscreen);
   };
 
@@ -337,25 +373,36 @@ export default function WatchScreen() {
 
   const videoPlayer = (
     <View
-      ref={videoContainerRef}
+      ref={Platform.OS === "web" ? setWebVideoContainer : undefined}
       style={
         isLandscape
           ? styles.videoContainerLandscape
           : styles.videoContainerPortrait
       }
     >
-      {isReady ? (
+      {videoSource && !hasPlaybackError ? (
         <GestureHandlerRootView>
           <GestureDetector gesture={Gesture.Exclusive(doubleTap, singleTap)}>
             <VideoView
               player={player}
               style={styles.video}
               contentFit="contain"
+              fullscreenOptions={{ enable: false }}
+              key={videoSource}
               nativeControls={false}
+              onFirstFrameRender={() => setRenderedSource(videoSource)}
+              playsInline
             />
           </GestureDetector>
 
-          {showControls && (
+          {showPoster || showSpinner ? (
+            <VideoLoadingOverlay
+              playbackId={showPoster ? playbackId : undefined}
+              showSpinner={showSpinner}
+            />
+          ) : null}
+
+          {(showControls || (Platform.OS === "web" && !isPlaying && !showSpinner)) && (
             <>
               <VideoControls
                 captionsEnabled={Boolean(subtitleTrack)}
@@ -367,7 +414,7 @@ export default function WatchScreen() {
                     : undefined
                 }
                 onSeek={onSeek}
-                onToggleFullscreen={toggleFullscreen}
+                onToggleFullscreen={Platform.OS === "web" ? undefined : toggleFullscreen}
                 duration={
                   Number.isFinite(player.duration) ? player.duration : 0
                 }
@@ -391,7 +438,7 @@ export default function WatchScreen() {
       ) : (
         <View style={styles.statusOverlay}>
           <Text style={styles.statusText}>
-            {error
+            {error || hasPlaybackError || (isReady && !playbackId)
               ? "Couldn't load this video."
               : "This video is still being prepared. Check back in a moment."}
           </Text>
@@ -459,6 +506,10 @@ export default function WatchScreen() {
             activeOpacity={0.7}
             disabled={isSavedFetching || saveMutation.isPending}
             onPress={() => {
+              if (!userId) {
+                router.push("/(auth)/login");
+                return;
+              }
               if (isSavedError) void refetchSaved();
               else saveMutation.mutate(!isSaved);
             }}
@@ -485,6 +536,9 @@ export default function WatchScreen() {
                     : "Save"}
             </Text>
           </TouchableOpacity>
+        </View>
+        <View style={{ flexDirection: "row", gap: 20, marginTop: 16 }}>
+          <VideoInteractions assetId={params.asset_id} title={video?.meta?.title} />
         </View>
       </View>
     </>
