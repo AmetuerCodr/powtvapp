@@ -1,5 +1,6 @@
 import VideoInteractions from "@/components/video-interactions";
 import VideoLoadingOverlay from "@/components/video-loading-overlay";
+import VideoAuthPrompt from "@/components/video-auth-prompt";
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEvent } from "expo";
@@ -155,6 +156,7 @@ export default function WatchScreen() {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const [showControls, setShowControls] = useState(false);
+  const [showSavePrompt, setShowSavePrompt] = useState(false);
   const [renderedSource, setRenderedSource] = useState<string | null>(null);
   const [needsUserPlay, setNeedsUserPlay] = useState(false);
   const [failedSource, setFailedSource] = useState<string | null>(null);
@@ -507,7 +509,7 @@ export default function WatchScreen() {
             disabled={isSavedFetching || saveMutation.isPending}
             onPress={() => {
               if (!userId) {
-                router.push("/(auth)/login");
+                setShowSavePrompt(true);
                 return;
               }
               if (isSavedError) void refetchSaved();
@@ -574,6 +576,11 @@ export default function WatchScreen() {
           emptyMessage="No more videos yet."
         />
       )}
+      <VideoAuthPrompt
+        visible={showSavePrompt && !userId}
+        onClose={() => setShowSavePrompt(false)}
+        message="Log in or create an account to save videos to your Library."
+      />
     </View>
   );
 }

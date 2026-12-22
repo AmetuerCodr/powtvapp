@@ -1,5 +1,6 @@
 import VideoInteractions from "@/components/video-interactions";
 import VideoLoadingOverlay from "@/components/video-loading-overlay";
+import VideoAuthPrompt from "@/components/video-auth-prompt";
 import { useEvent } from "expo";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -15,7 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
@@ -73,11 +74,17 @@ interface ShortPageProps {
   routeIsFocused: boolean;
   short: Short;
   viewportHeight: number;
+  viewportWidth: number;
 }
 
-function ShortSaveAction({ assetId }: { assetId: string }) {
+function ShortSaveAction({
+  assetId,
+  onGuestSave,
+}: {
+  assetId: string;
+  onGuestSave: () => void;
+}) {
   const { session } = useSession();
-  const router = useRouter();
   const userId = session?.user.id ?? "";
   const queryClient = useQueryClient();
   const {
@@ -134,7 +141,7 @@ function ShortSaveAction({ assetId }: { assetId: string }) {
       disabled={saveIsBusy}
       onPress={() => {
         if (!userId) {
-          router.push("/(auth)/login");
+          onGuestSave();
           return;
         }
         if (isSavedError) void refetchSaved();
@@ -186,8 +193,10 @@ const ShortPage = memo(function ShortPage({
   routeIsFocused,
   short,
   viewportHeight,
+  viewportWidth,
 }: ShortPageProps) {
   const [pausedAssetId, setPausedAssetId] = useState<string>();
+  const [savePromptAssetId, setSavePromptAssetId] = useState<string>();
   const insets = useSafeAreaInsets();
   const pageRef = useRef<View>(null);
   const webVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -256,6 +265,7 @@ const ShortPage = memo(function ShortPage({
     if (!isActive || !routeIsFocused || !appIsActive) {
       if (player.currentTime > 0) player.currentTime = 0;
       setPausedAssetId(undefined);
+      setSavePromptAssetId(undefined);
     }
     return () => { current = false; };
   }, [appIsActive, hlsReady, isActive, player, routeIsFocused, shouldPlay, short.asset.id]);
@@ -283,7 +293,7 @@ const ShortPage = memo(function ShortPage({
       accessibilityElementsHidden={!isActive}
       importantForAccessibility={isActive ? "auto" : "no-hide-descendants"}
       ref={pageRef}
-      style={[styles.page, { height: viewportHeight }]}
+      style={[styles.page, { width: viewportWidth, height: viewportHeight }]}
     >
       <VideoView
         contentFit="cover"
@@ -293,7 +303,7 @@ const ShortPage = memo(function ShortPage({
         onFirstFrameRender={() => setRenderedPlaybackId(short.playbackId)}
         playsInline
         player={player}
-        style={StyleSheet.absoluteFill}
+        style={styles.video}
         surfaceType={Platform.OS === "android" ? "textureView" : undefined}
       />
 
@@ -367,9 +377,17 @@ const ShortPage = memo(function ShortPage({
           ]}
         >
           <VideoInteractions assetId={short.asset.id} title={title} />
-          <ShortSaveAction assetId={short.asset.id} />
+          <ShortSaveAction
+            assetId={short.asset.id}
+            onGuestSave={() => setSavePromptAssetId(short.asset.id)}
+          />
         </View>
       ) : null}
+      <VideoAuthPrompt
+        visible={isActive && routeIsFocused && savePromptAssetId === short.asset.id}
+        onClose={() => setSavePromptAssetId(undefined)}
+        message="Log in or create an account to save videos to your Library."
+      />
     </View>
   );
 });
@@ -380,7 +398,8 @@ export default function ShortsScreen() {
   );
   const [activeAssetId, setActiveAssetId] = useState<string>();
   const [routeIsFocused, setRouteIsFocused] = useState(false);
-  const [viewportHeight, setViewportHeight] = useState(0);
+  const [viewport, setViewport] = useState({ width: 0, height: 0 });
+  const { width: viewportWidth, height: viewportHeight } = viewport;
   const { width: windowWidth } = useWindowDimensions();
   const listRef = useRef<FlashListRef<Short>>(null);
   const insets = useSafeAreaInsets();
@@ -493,18 +512,25 @@ export default function ShortsScreen() {
           routeIsFocused={routeIsFocused}
           short={item}
           viewportHeight={viewportHeight}
+          viewportWidth={viewportWidth}
         />
       ) : (
-        <View style={{ height: viewportHeight }} />
+        <View style={{ width: viewportWidth, height: viewportHeight }} />
       ),
-    [activeAssetId, appState, routeIsFocused, viewportHeight],
+    [activeAssetId, appState, routeIsFocused, viewportHeight, viewportWidth],
   );
 
   const onLayout = useCallback((event: LayoutChangeEvent) => {
-    setViewportHeight(event.nativeEvent.layout.height);
+    const { width, height } = event.nativeEvent.layout;
+    setViewport((current) =>
+      current.width === width && current.height === height
+        ? current
+        : { width, height },
+    );
   }, []);
 
-  const showList = viewportHeight > 0 && shorts.length > 0;
+  const viewportIsMeasured = viewportWidth > 0 && viewportHeight > 0;
+  const showList = viewportIsMeasured && shorts.length > 0;
 
   return (
     <View onLayout={onLayout} style={styles.root}>
@@ -531,7 +557,7 @@ export default function ShortsScreen() {
         />
       ) : (
         <View style={styles.state}>
-          {isLoading || viewportHeight === 0 ? (
+          {isLoading || !viewportIsMeasured ? (
             <ActivityIndicator color="#F5A100" size="large" />
           ) : (
             <>
@@ -607,10 +633,16 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   page: {
-    width: "100%",
     overflow: "hidden",
     backgroundColor: "#000000",
     ...Platform.select({ web: { scrollSnapAlign: "start" } }),
+  },
+  video: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    width: "100%",
+    height: "100%",
   },
   pauseIndicator: {
     position: "absolute",

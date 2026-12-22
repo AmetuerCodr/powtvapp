@@ -1,6 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "expo-router";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
 import {
   ActivityIndicator,
@@ -17,6 +16,7 @@ import {
 } from "react-native";
 import { useSession } from "@/context/auth";
 import { supabase } from "@/utils/supabase";
+import VideoAuthPrompt from "@/components/video-auth-prompt";
 
 function notify(title: string, message: string) {
   if (Platform.OS === "web") globalThis.alert(`${title}: ${message}`);
@@ -60,7 +60,6 @@ export default function VideoInteractions({
 }) {
   const { session } = useSession();
   const userId = session?.user.id ?? "";
-  const router = useRouter();
   const client = useQueryClient();
   const likeInFlight = useRef(false);
   const [open, setOpen] = useState(false);
@@ -205,50 +204,11 @@ export default function VideoInteractions({
           void share();
         }}
       />
-      <Modal
+      <VideoAuthPrompt
         visible={showAuthPrompt && !userId}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowAuthPrompt(false)}
-      >
-        <View style={[styles.overlay, styles.authOverlay]}>
-          <View accessibilityViewIsModal style={[styles.sheet, styles.authCard]}>
-            <Text accessibilityRole="header" style={styles.heading}>
-              You’re not logged in to POW TV
-            </Text>
-            <Text style={styles.commentText}>
-              Log in or create an account to like videos and leave comments.
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setShowAuthPrompt(false);
-                router.push("/(auth)/signup");
-              }}
-              style={styles.submit}
-            >
-              <Text style={styles.submitText}>Create an account</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                setShowAuthPrompt(false);
-                router.push("/(auth)/login");
-              }}
-              style={styles.authButton}
-            >
-              <Text style={styles.link}>Log in</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setShowAuthPrompt(false)}
-              style={styles.authButton}
-            >
-              <Text style={styles.commentText}>Cancel</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
+        onClose={() => setShowAuthPrompt(false)}
+        message="Log in or create an account to like videos and leave comments."
+      />
       <Modal
         visible={open}
         transparent
@@ -394,9 +354,6 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
-  authOverlay: { justifyContent: "center", padding: 20 },
-  authCard: { maxWidth: 400, borderRadius: 20 },
-  authButton: { minHeight: 44, justifyContent: "center", alignItems: "center" },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",
