@@ -121,7 +121,7 @@ function PlaylistCard({
         source={
           thumbnailUrl
             ? { uri: thumbnailUrl }
-            : require("../../../assets/images/Video.png")
+            : null
         }
         style={searchComponentStyle.playlistImage}
       />
@@ -188,6 +188,7 @@ export default function SearchScreen() {
   } = useQuery({
     queryKey: ["playlists"],
     queryFn: getPlaylists,
+    select: (items) => items.filter((playlist) => playlist.videos.length > 0),
     enabled: !searchTerm,
   });
 

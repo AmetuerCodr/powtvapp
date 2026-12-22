@@ -11,7 +11,7 @@ interface VideoContrls {
   onTogglePlayPause: () => void;
   onTogglePlaybackSpeed: () => void;
   onSeek: (seconds: number) => void;
-  onToggleFullscreen: () => void;
+  onToggleFullscreen?: () => void;
   duration: number; // seconds
   currentTime: number; // seconds
   rate: number;
@@ -80,6 +80,7 @@ const VideoControls = ({
       {/* Bottom bar: control row + progress */}
       <View style={styles.bottomBar} pointerEvents="box-none">
         <View style={styles.controlRow}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel={shouldPlay ? "Pause" : "Play"} onPress={onTogglePlayPause} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }} style={[styles.smallButton, { backgroundColor: "rgba(0,0,0,0.6)", borderRadius: 999 }]}><Ionicons name={shouldPlay ? "pause" : "play-sharp"} size={22} color="#FFFFFF" /></TouchableOpacity>
           {/* Playback speed */}
           <TouchableOpacity
             onPress={onTogglePlaybackSpeed}
@@ -106,18 +107,21 @@ const VideoControls = ({
             </TouchableOpacity>
           ) : null}
 
-          {/* Fullscreen */}
-          <TouchableOpacity
-            onPress={onToggleFullscreen}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            style={styles.smallButton}
-          >
-            <MaterialIcons
-              name={fullScreenValue ? "fullscreen-exit" : "fullscreen"}
-              size={22}
-              color="#FFFFFF"
-            />
-          </TouchableOpacity>
+          {onToggleFullscreen ? (
+            <TouchableOpacity
+              accessibilityLabel={fullScreenValue ? "Exit fullscreen" : "Fullscreen"}
+              accessibilityRole="button"
+              onPress={onToggleFullscreen}
+              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              style={styles.smallButton}
+            >
+              <MaterialIcons
+                name={fullScreenValue ? "fullscreen-exit" : "fullscreen"}
+                size={22}
+                color="#FFFFFF"
+              />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <View style={styles.progressContainer}>
