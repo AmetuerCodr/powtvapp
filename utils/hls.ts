@@ -3,6 +3,7 @@ export function attachHls(
   _container: unknown,
   _url: string,
   _onReady: (video: HTMLVideoElement) => void,
+  _onError?: () => void,
 ): () => void {
   return () => {};
 }

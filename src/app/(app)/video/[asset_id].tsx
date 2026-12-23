@@ -44,6 +44,7 @@ import {
 } from "@/utils/savedVideos";
 
 const playbackSpeedOptions = [0.5, 0.75, 1, 1.25, 1.5, 2];
+type WebPlaybackStatus = "loading" | "paused" | "playing";
 
 // Pure-JS relative time — no Intl.RelativeTimeFormat (missing on Hermes/Android).
 function getRelativeTime(isoString: string): string {
@@ -158,7 +159,7 @@ export default function WatchScreen() {
   const [showControls, setShowControls] = useState(false);
   const [showSavePrompt, setShowSavePrompt] = useState(false);
   const [renderedSource, setRenderedSource] = useState<string | null>(null);
-  const [needsUserPlay, setNeedsUserPlay] = useState(false);
+  const [webPlayback, setWebPlayback] = useState<{ source: string; status: WebPlaybackStatus }>();
   const [failedSource, setFailedSource] = useState<string | null>(null);
 
   // Mirrors of player settings that don't emit their own events,
@@ -169,7 +170,11 @@ export default function WatchScreen() {
 
   const isFocusedRef = useRef(false);
   const [webVideoContainer, setWebVideoContainer] = useState<View | null>(null);
-  const webVideoRef = useRef<HTMLVideoElement | null>(null);
+  const webPlaybackRef = useRef<{
+    video: HTMLVideoElement;
+    play: () => void;
+    tryAutoplay: () => void;
+  } | null>(null);
 
   const {
     data: isSaved,
@@ -203,12 +208,13 @@ export default function WatchScreen() {
   const { status: playbackStatus } = useEvent(player, "statusChange", {
     status: player.status,
   });
+  const isWeb = Platform.OS === "web";
+  const webStatus = webPlayback?.source === videoSource ? webPlayback.status : "loading";
   const hasPlaybackError =
     Boolean(videoSource) &&
-    (failedSource === videoSource || playbackStatus === "error");
+    (failedSource === videoSource || (!isWeb && playbackStatus === "error"));
   const showPoster = renderedSource !== videoSource;
-  const showSpinner =
-    !needsUserPlay && (showPoster || playbackStatus === "loading");
+  const showSpinner = isWeb ? webStatus === "loading" : showPoster || playbackStatus === "loading";
 
   const sourceLoad = useEvent(player, "sourceLoad", {
     videoSource: null,
@@ -223,31 +229,62 @@ export default function WatchScreen() {
 
   useEffect(() => {
     let active = true;
-    player.pause();
     player.subtitleTrack = null;
     if (!videoSource) return;
-    setNeedsUserPlay(false);
     setFailedSource(null);
+    const failPlayback = () => {
+      if (active) setFailedSource(videoSource);
+    };
 
-    if (Platform.OS === "web") {
+    if (isWeb) {
       if (!webVideoContainer) return;
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      const setStatus = (status: WebPlaybackStatus) => {
+        if (active) setWebPlayback({ source: videoSource, status });
+      };
+      setStatus("loading");
+
       const detach = attachHls(webVideoContainer, videoSource, (video) => {
-        webVideoRef.current = video;
-        if (isFocusedRef.current) {
-          // Browsers can reject audible autoplay. The visible play button
-          // lets the viewer start the same video from a tap.
-          void video.play().catch((playError: DOMException) => {
-            if (webVideoRef.current !== video) return;
-            if (playError.name === "NotAllowedError") setNeedsUserPlay(true);
+        const markPaused = () => setStatus("paused");
+        video.addEventListener("pause", markPaused, options);
+        video.addEventListener("ended", markPaused, options);
+        video.addEventListener("waiting", () => {
+          if (!video.paused) setStatus("loading");
+        }, options);
+        video.addEventListener("playing", () => {
+          setRenderedSource(videoSource);
+          setStatus("playing");
+        }, options);
+        video.addEventListener("error", failPlayback, options);
+
+        const play = () => {
+          setStatus("loading");
+          void video.play().catch((error: DOMException) => {
+            if (video.error || error.name === "NotSupportedError") failPlayback();
+            else if (video.paused) markPaused();
           });
-        }
-      });
+        };
+        let autoplayPending = true;
+        const tryAutoplay = () => {
+          if (!autoplayPending || !isFocusedRef.current) return;
+          autoplayPending = false;
+          play();
+        };
+        // Native HLS can attach before the route's focus callback runs.
+        webPlaybackRef.current = { video, play, tryAutoplay };
+        markPaused();
+        tryAutoplay();
+      }, failPlayback);
       return () => {
-        webVideoRef.current = null;
+        active = false;
+        listeners.abort();
+        webPlaybackRef.current = null;
         detach();
       };
     }
 
+    player.pause();
     player
       .replaceAsync({ uri: videoSource, contentType: "hls" })
       .then(() => {
@@ -255,7 +292,7 @@ export default function WatchScreen() {
       })
       .catch((loadError) => {
         if (!active) return;
-        setFailedSource(videoSource);
+        failPlayback();
         console.warn("video load error", loadError);
       });
 
@@ -263,7 +300,7 @@ export default function WatchScreen() {
       active = false;
       player.pause();
     };
-  }, [videoSource, player, webVideoContainer]);
+  }, [videoSource, player, webVideoContainer, isWeb]);
 
   useEffect(() => {
     if (sourceLoad.videoSource) player.subtitleTrack = null;
@@ -276,6 +313,7 @@ export default function WatchScreen() {
   useFocusEffect(
     React.useCallback(() => {
       isFocusedRef.current = true;
+      webPlaybackRef.current?.tryAutoplay();
       return () => {
         isFocusedRef.current = false;
         player.pause();
@@ -299,18 +337,10 @@ export default function WatchScreen() {
   });
 
   const togglePlayPause = () => {
-    const video = webVideoRef.current;
-    if (Platform.OS === "web") {
-      if (video?.paused) {
-        void video.play().then(
-          () => {
-            if (webVideoRef.current === video) setNeedsUserPlay(false);
-          },
-          () => {
-            if (webVideoRef.current === video) setNeedsUserPlay(true);
-          },
-        );
-      } else video?.pause();
+    if (isWeb) {
+      const playback = webPlaybackRef.current;
+      if (playback?.video.paused) playback.play();
+      else playback?.video.pause();
       return;
     }
     if (player.playing) {
@@ -404,7 +434,7 @@ export default function WatchScreen() {
             />
           ) : null}
 
-          {(showControls || (Platform.OS === "web" && !isPlaying && !showSpinner)) && (
+          {(showControls || (isWeb && webStatus === "paused")) && (
             <>
               <VideoControls
                 captionsEnabled={Boolean(subtitleTrack)}

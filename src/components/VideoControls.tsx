@@ -65,9 +65,11 @@ const VideoControls = ({
       {/* Center play / pause */}
       <View style={styles.centerControls} pointerEvents="box-none">
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={shouldPlay ? "Pause video" : "Play video"}
           onPress={onTogglePlayPause}
           hitSlop={{ top: 20, bottom: 20, left: 20, right: 20 }}
-          style={styles.playButton}
+          style={[styles.playButton, !shouldPlay && styles.startButton]}
         >
           <Ionicons
             name={shouldPlay ? "pause" : "play-sharp"}
@@ -170,6 +172,7 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 999,
   },
+  startButton: { backgroundColor: "rgba(0,0,0,0.75)" },
   bottomBar: {
     position: "absolute",
     left: 0,

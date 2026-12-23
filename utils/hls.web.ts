@@ -8,6 +8,7 @@ export function attachHls(
   container: unknown,
   url: string,
   onReady: (video: HTMLVideoElement) => void,
+  onError?: () => void,
 ): () => void {
   const video = (container as Container | null)?.querySelector?.("video");
   if (!video) return () => {};
@@ -34,10 +35,16 @@ export function attachHls(
   if (hlsJsSupported) {
     const hls = new Hls();
     hls.on(Hls.Events.MANIFEST_PARSED, () => onReady(video));
+    if (onError) {
+      hls.on(Hls.Events.ERROR, (_event, { fatal }) => {
+        if (fatal) onError();
+      });
+    }
     hls.loadSource(url);
     hls.attachMedia(video);
     return () => hls.destroy();
   }
 
+  onError?.();
   return () => {};
 }

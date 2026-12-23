@@ -8,6 +8,7 @@ import {
 import { AppState } from "react-native";
 import * as Linking from "expo-linking";
 import { AuthError, type Session } from "@supabase/supabase-js";
+import type { ProfileAvatarColor } from "@/utils/profileAvatar";
 import { supabase } from "@/utils/supabase";
 
 // Where Supabase sends users back to after they tap the email link.
@@ -42,6 +43,7 @@ type AuthState = {
   logIn: (email: string, password: string) => Promise<void>;
   signUp: (firstName: string, email: string, password: string) => Promise<void>;
   signOut: () => Promise<void | AuthError>;
+  updateAvatarColor: (color: ProfileAvatarColor) => Promise<void>;
   sendForgotPasswordLink: (email: string) => Promise<void | AuthError>;
 };
 
@@ -129,6 +131,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
     setIsRecovering(false);
   };
 
+  const updateAvatarColor = async (color: ProfileAvatarColor) => {
+    const { error } = await supabase.auth.updateUser({ data: { avatar_color: color } });
+    if (error) throw error;
+  };
+
   async function sendForgotPasswordLink(email: string) {
     const redirectUrl = Linking.createURL("/reset");
     console.log("[POWTV] reset redirectTo:", redirectUrl);
@@ -148,6 +155,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
         logIn,
         signUp,
         signOut,
+        updateAvatarColor,
       }}
     >
       {children}
