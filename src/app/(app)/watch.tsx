@@ -57,11 +57,11 @@ import {
 import {
   getPlayableShorts,
   getPublicPlaybackId,
+  SHORTS_ASPECT_RATIO,
   type PlayableShort,
 } from "@/utils/shorts";
 
 const PAGE_SIZE = 5;
-const SHORTS_ASPECT_RATIO = "9:16";
 
 interface ShortsPage {
   videos: MuxAssetData[];

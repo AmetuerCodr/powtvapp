@@ -12,9 +12,10 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { VideoCard } from "@/components/video-feed";
+import { ShortsShelf, VideoCard } from "@/components/video-feed";
 import { useSession } from "@/context/auth";
 import { getSavedVideos, savedVideosKey } from "@/utils/savedVideos";
+import { SHORTS_ASPECT_RATIO } from "@/utils/shorts";
 import { MaxContentWidth } from "@/styles";
 
 const GOLD = "#f5a100";
@@ -38,6 +39,8 @@ export default function LibraryScreen() {
     queryFn: () => getSavedVideos(userId),
     enabled: Boolean(userId),
   });
+  const savedShorts = videos.filter((video) => video.aspect_ratio === SHORTS_ASPECT_RATIO);
+  const savedVideos = videos.filter((video) => video.aspect_ratio !== SHORTS_ASPECT_RATIO);
 
   return (
     <SafeAreaView style={[styles.root, desktop && styles.desktopRoot]}>
@@ -69,12 +72,27 @@ export default function LibraryScreen() {
         </View>
       ) : (
         <FlatList
-          data={videos}
+          data={savedVideos}
           key={`saved-videos-${columns}`}
           keyExtractor={(video) => video.id}
           numColumns={columns}
           columnWrapperStyle={columns > 1 ? styles.gridRow : undefined}
           renderItem={({ item }) => <VideoCard desktop={desktop} item={item} />}
+          ListHeaderComponent={
+            <>
+              {savedShorts.length > 0 && (
+                <ShortsShelf desktop={desktop} saved videos={savedShorts} />
+              )}
+              {savedVideos.length > 0 && (
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.sectionTitle, desktop && styles.desktopSubtitle]}
+                >
+                  Saved Videos
+                </Text>
+              )}
+            </>
+          }
           refreshControl={
             <RefreshControl
               onRefresh={() => void refetch()}
@@ -88,12 +106,14 @@ export default function LibraryScreen() {
               : styles.emptyList
           }
           ListEmptyComponent={
-            <View style={styles.state}>
-              <Text style={styles.stateTitle}>No saved videos yet</Text>
-              <Text style={styles.stateText}>
-                Tap Save on a video to keep it here.
-              </Text>
-            </View>
+            videos.length === 0 ? (
+              <View style={styles.state}>
+                <Text style={styles.stateTitle}>Nothing saved yet</Text>
+                <Text style={styles.stateText}>
+                  Tap Save on a video or Short to keep it here.
+                </Text>
+              </View>
+            ) : null
           }
         />
       )}
@@ -127,6 +147,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   desktopSubtitle: { marginHorizontal: 24 },
+  sectionTitle: {
+    marginHorizontal: 12,
+    marginBottom: 8,
+    color: "#fafafa",
+    fontFamily: "Sora_700Bold",
+    fontSize: 20,
+  },
   list: {
     paddingBottom: 20,
   },

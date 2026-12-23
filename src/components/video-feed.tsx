@@ -1,10 +1,10 @@
 import { type ReactNode, useCallback, useMemo } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   Pressable,
   Platform,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -97,9 +97,11 @@ function formatPublishedDate(createdAt: string) {
 function ShortsShelfCard({
   desktop,
   item,
+  fit,
 }: {
   desktop: boolean;
   item: MuxAssetData;
+  fit: "cover" | "contain";
 }) {
   const title = item.meta?.title || "Untitled Short";
   const thumbnailUrl = getThumbnailUrl(item, true);
@@ -118,7 +120,7 @@ function ShortsShelfCard({
           <View style={styles.shortThumbWrap}>
             <Image
               cachePolicy="memory-disk"
-              contentFit="cover"
+              contentFit={fit}
               recyclingKey={item.id}
               source={
                 thumbnailUrl
@@ -137,11 +139,13 @@ function ShortsShelfCard({
   );
 }
 
-function ShortsShelf({
+export function ShortsShelf({
   desktop,
+  saved = false,
   videos,
 }: {
   desktop: boolean;
+  saved?: boolean;
   videos: MuxAssetData[];
 }) {
   return (
@@ -152,34 +156,39 @@ function ShortsShelf({
           desktop && styles.desktopShortsShelfHeader,
         ]}
       >
-        <Text style={styles.shortsShelfTitle}>Shorts</Text>
-        <Link href="/(app)/watch" asChild>
-          <Pressable
-            accessibilityLabel="View all Shorts"
-            accessibilityRole="button"
-            style={styles.viewAllButton}
-          >
-            <Text style={styles.viewAllText}>View all</Text>
-          </Pressable>
-        </Link>
+        <Text accessibilityRole="header" style={styles.shortsShelfTitle}>
+          {saved ? "Saved Shorts" : "Shorts"}
+        </Text>
+        {!saved && (
+          <Link href="/(app)/watch" asChild>
+            <Pressable
+              accessibilityLabel="View all Shorts"
+              accessibilityRole="button"
+              style={styles.viewAllButton}
+            >
+              <Text style={styles.viewAllText}>View all</Text>
+            </Pressable>
+          </Link>
+        )}
       </View>
-      <ScrollView
+      <FlatList
           contentContainerStyle={[
             styles.shortsShelfContent,
             desktop && styles.desktopShortsShelfContent,
           ]}
         directionalLockEnabled
+        data={videos}
         horizontal
+        keyExtractor={(video) => video.id}
         showsHorizontalScrollIndicator={false}
-      >
-        {videos.map((video) => (
+        renderItem={({ item }) => (
           <ShortsShelfCard
             desktop={desktop}
-            item={video}
-            key={video.id}
+            fit={saved ? "contain" : "cover"}
+            item={item}
           />
-        ))}
-      </ScrollView>
+        )}
+      />
     </View>
   );
 }

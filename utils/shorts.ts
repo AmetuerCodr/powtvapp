@@ -1,3 +1,5 @@
+export const SHORTS_ASPECT_RATIO = "9:16";
+
 export function getPublicPlaybackId(playbackIds: unknown) {
   if (!Array.isArray(playbackIds)) return;
 
@@ -82,7 +84,7 @@ export function getVideoFeedItems<T extends AspectRatioAsset>(
   };
 
   for (const video of videos) {
-    if (video.aspect_ratio === "9:16") {
+    if (video.aspect_ratio === SHORTS_ASPECT_RATIO) {
       portraitVideos.push(video);
     } else {
       flushPortraitVideos();

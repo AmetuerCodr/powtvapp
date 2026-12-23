@@ -11,12 +11,10 @@ interface VideoContrls {
   onTogglePlayPause: () => void;
   onTogglePlaybackSpeed: () => void;
   onSeek: (seconds: number) => void;
-  onToggleFullscreen?: () => void;
   duration: number; // seconds
   currentTime: number; // seconds
   rate: number;
   shouldPlay: boolean;
-  fullScreenValue: boolean;
 }
 
 const VideoControls = ({
@@ -25,12 +23,10 @@ const VideoControls = ({
   onTogglePlayPause,
   onTogglePlaybackSpeed,
   onSeek,
-  onToggleFullscreen,
   duration,
   currentTime: time,
   rate,
   shouldPlay,
-  fullScreenValue,
 }: VideoContrls) => {
   // While the user drags the thumb we freeze the slider on `seekValue` so the
   // player's twice-a-second timeUpdate doesn't yank the thumb out from under
@@ -109,21 +105,6 @@ const VideoControls = ({
             </TouchableOpacity>
           ) : null}
 
-          {onToggleFullscreen ? (
-            <TouchableOpacity
-              accessibilityLabel={fullScreenValue ? "Exit fullscreen" : "Fullscreen"}
-              accessibilityRole="button"
-              onPress={onToggleFullscreen}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              style={styles.smallButton}
-            >
-              <MaterialIcons
-                name={fullScreenValue ? "fullscreen-exit" : "fullscreen"}
-                size={22}
-                color="#FFFFFF"
-              />
-            </TouchableOpacity>
-          ) : null}
         </View>
 
         <View style={styles.progressContainer}>

@@ -1,7 +1,7 @@
 import VideoInteractions from "@/components/video-interactions";
 import VideoLoadingOverlay from "@/components/video-loading-overlay";
 import VideoAuthPrompt from "@/components/video-auth-prompt";
-import { Ionicons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEvent } from "expo";
 import {
@@ -170,6 +170,7 @@ export default function WatchScreen() {
 
   const isFocusedRef = useRef(false);
   const [webVideoContainer, setWebVideoContainer] = useState<View | null>(null);
+  const fullscreenElement = webVideoContainer as unknown as HTMLElement | null;
   const webPlaybackRef = useRef<{
     video: HTMLVideoElement;
     play: () => void;
@@ -226,6 +227,15 @@ export default function WatchScreen() {
   const { subtitleTrack } = useEvent(player, "subtitleTrackChange", {
     subtitleTrack: player.subtitleTrack,
   });
+
+  useEffect(() => {
+    if (!isWeb || !fullscreenElement) return;
+    const syncFullscreen = () => {
+      setIsFullscreen(document.fullscreenElement === fullscreenElement);
+    };
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, [fullscreenElement, isWeb]);
 
   useEffect(() => {
     let active = true;
@@ -318,7 +328,12 @@ export default function WatchScreen() {
         isFocusedRef.current = false;
         player.pause();
         setIsFullscreen(false);
-        if (Platform.OS !== "web") {
+        if (Platform.OS === "web") {
+          const video = webPlaybackRef.current?.video;
+          if (video && document.fullscreenElement?.contains(video)) {
+            void document.exitFullscreen().catch(console.warn);
+          }
+        } else {
           void ScreenOrientation.unlockAsync().catch((orientationError) =>
             console.warn("orientation reset error", orientationError),
           );
@@ -365,12 +380,32 @@ export default function WatchScreen() {
   };
 
   const toggleFullscreen = async () => {
-    await ScreenOrientation.lockAsync(
-      isFullscreen
-        ? ScreenOrientation.OrientationLock.PORTRAIT_UP
-        : ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
-    );
-    setIsFullscreen(!isFullscreen);
+    try {
+      if (isWeb) {
+        if (!fullscreenElement) return;
+        if (document.fullscreenElement === fullscreenElement) {
+          await document.exitFullscreen();
+        } else if (document.fullscreenEnabled && fullscreenElement.requestFullscreen) {
+          await fullscreenElement.requestFullscreen();
+        } else {
+          // iPhone Safari can present the video in its own fullscreen player.
+          const video = webPlaybackRef.current?.video as
+            | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
+            | undefined;
+          video?.webkitEnterFullscreen?.();
+        }
+        return;
+      }
+
+      await ScreenOrientation.lockAsync(
+        isFullscreen
+          ? ScreenOrientation.OrientationLock.PORTRAIT_UP
+          : ScreenOrientation.OrientationLock.LANDSCAPE_LEFT,
+      );
+      if (isFocusedRef.current) setIsFullscreen(!isFullscreen);
+    } catch (fullscreenError) {
+      console.warn("Unable to change video fullscreen mode", fullscreenError);
+    }
   };
 
   // Gesture callbacks run on the UI thread, so they cross to JS via runOnJS.
@@ -446,14 +481,12 @@ export default function WatchScreen() {
                     : undefined
                 }
                 onSeek={onSeek}
-                onToggleFullscreen={Platform.OS === "web" ? undefined : toggleFullscreen}
                 duration={
                   Number.isFinite(player.duration) ? player.duration : 0
                 }
                 currentTime={currentTime}
                 rate={playbackSpeed}
                 shouldPlay={isPlaying}
-                fullScreenValue={isFullscreen}
               />
               <TouchableOpacity
                 accessibilityLabel="Go back"
@@ -466,6 +499,18 @@ export default function WatchScreen() {
               </TouchableOpacity>
             </>
           )}
+          <TouchableOpacity
+            accessibilityLabel={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+            accessibilityRole="button"
+            onPress={toggleFullscreen}
+            style={styles.fullscreenButton}
+          >
+            <MaterialIcons
+              name={isFullscreen ? "fullscreen-exit" : "fullscreen"}
+              size={24}
+              color="#FFFFFF"
+            />
+          </TouchableOpacity>
         </GestureHandlerRootView>
       ) : (
         <View style={styles.statusOverlay}>
@@ -715,6 +760,19 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "transparent",
+  },
+
+  fullscreenButton: {
+    position: "absolute",
+    top: 8,
+    right: 12,
+    zIndex: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(0,0,0,0.6)",
   },
 
   // --- YouTube-style metadata + actions (portrait only) ---
