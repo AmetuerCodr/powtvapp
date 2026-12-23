@@ -106,7 +106,7 @@ function ShortsShelfCard({
 
   return (
     <View style={[styles.shortCard, desktop && styles.desktopShortCard]}>
-      <Link href="/(app)/watch" asChild>
+      <Link href={{ pathname: "/(app)/watch", params: { asset_id: item.id } }} asChild>
         <Pressable
           accessibilityLabel={`Open Shorts feed from ${title}`}
           accessibilityRole="button"

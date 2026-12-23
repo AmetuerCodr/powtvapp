@@ -2,8 +2,7 @@ import Hls from "hls.js";
 
 type Container = { querySelector?: (selector: string) => HTMLVideoElement | null };
 
-// Chrome/Firefox can't play Mux's HLS natively, and expo-video's web view exposes
-// no handle on its <video> — so hls.js takes over the element's source directly.
+// expo-video's web view exposes no video handle, so attach the stream directly.
 // expo-video still owns play/pause/seek/events, because it's the same element.
 export function attachHls(
   container: unknown,
@@ -16,8 +15,13 @@ export function attachHls(
   // Set inline playback before attaching the source, including on recycled views.
   video.playsInline = true;
 
-  // Safari can play the HLS stream and its audio directly.
-  if (video.canPlayType("application/vnd.apple.mpegurl")) {
+  const hlsJsSupported = Hls.isSupported();
+  // Chrome can report native HLS support even when it can't play the stream.
+  // Keep native playback on Safari and use hls.js when MSE is available elsewhere.
+  if (
+    video.canPlayType("application/vnd.apple.mpegurl") &&
+    ("ManagedMediaSource" in window || !hlsJsSupported)
+  ) {
     video.preload = "metadata";
     video.src = url;
     onReady(video);
@@ -27,7 +31,7 @@ export function attachHls(
     };
   }
 
-  if (Hls.isSupported()) {
+  if (hlsJsSupported) {
     const hls = new Hls();
     hls.on(Hls.Events.MANIFEST_PARSED, () => onReady(video));
     hls.loadSource(url);

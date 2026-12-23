@@ -10,13 +10,14 @@ import {
   type ListRenderItemInfo,
 } from "@shopify/flash-list";
 import {
+  skipToken,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useVideoPlayer, VideoView } from "expo-video";
 import {
@@ -44,7 +45,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import CreatorAvatar from "@/components/creator-avatar";
 import { useSession } from "@/context/auth";
-import { getVideoAssets } from "@/utils/getVideoAssets";
+import { getVideoAsset, getVideoAssets } from "@/utils/getVideoAssets";
 import { attachHls } from "@/utils/hls";
 import type { MuxAssetData } from "@/utils/interfaces";
 import {
@@ -55,6 +56,7 @@ import {
 } from "@/utils/savedVideos";
 import {
   getPlayableShorts,
+  getPublicPlaybackId,
   type PlayableShort,
 } from "@/utils/shorts";
 
@@ -393,16 +395,55 @@ const ShortPage = memo(function ShortPage({
 });
 
 export default function ShortsScreen() {
+  const { asset_id } = useLocalSearchParams<{ asset_id?: string }>();
+  const selectedAssetId = typeof asset_id === "string" ? asset_id : undefined;
+  const [routeIsFocused, setRouteIsFocused] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setRouteIsFocused(true);
+      return () => setRouteIsFocused(false);
+    }, []),
+  );
+
+  // Reopening a card starts at that Short even if the viewer scrolled away from it.
+  if (selectedAssetId && !routeIsFocused) return null;
+
+  return (
+    <ShortsFeed
+      key={selectedAssetId}
+      routeIsFocused={routeIsFocused}
+      selectedAssetId={selectedAssetId}
+    />
+  );
+}
+
+function ShortsFeed({
+  routeIsFocused,
+  selectedAssetId,
+}: {
+  routeIsFocused: boolean;
+  selectedAssetId?: string;
+}) {
   const [appState, setAppState] = useState<AppStateStatus>(
     AppState.currentState,
   );
   const [activeAssetId, setActiveAssetId] = useState<string>();
-  const [routeIsFocused, setRouteIsFocused] = useState(false);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const { width: viewportWidth, height: viewportHeight } = viewport;
   const { width: windowWidth } = useWindowDimensions();
   const listRef = useRef<FlashListRef<Short>>(null);
   const insets = useSafeAreaInsets();
+
+  const selectedAssetQuery = useQuery({
+    queryKey: ["mux-asset", selectedAssetId],
+    queryFn: selectedAssetId ? () => getVideoAsset(selectedAssetId) : skipToken,
+  });
+  const selectedAsset = selectedAssetQuery.data;
+  const selectedPlaybackId = selectedAsset?.aspect_ratio === SHORTS_ASPECT_RATIO
+    ? getPublicPlaybackId(selectedAsset.playback_ids)
+    : undefined;
+  const selectionIsReady = !selectedAssetId || Boolean(selectedPlaybackId);
 
   const {
     data,
@@ -415,6 +456,7 @@ export default function ShortsScreen() {
     refetch,
   } = useInfiniteQuery({
     queryKey: ["shorts", SHORTS_ASPECT_RATIO, PAGE_SIZE],
+    enabled: selectionIsReady,
     initialPageParam: 1,
     queryFn: async ({ pageParam }): Promise<ShortsPage> => ({
       videos: await getVideoAssets(pageParam, PAGE_SIZE, {
@@ -426,17 +468,17 @@ export default function ShortsScreen() {
       lastPage.videos.length === PAGE_SIZE ? lastPage.nextPage : undefined,
   });
 
-  const shorts = useMemo(
-    () => getPlayableShorts((data?.pages ?? []).map(({ videos }) => videos)),
-    [data],
-  );
+  const shorts = useMemo(() => {
+    if (!selectionIsReady) return [];
 
-  useFocusEffect(
-    useCallback(() => {
-      setRouteIsFocused(true);
-      return () => setRouteIsFocused(false);
-    }, []),
-  );
+    const feed = getPlayableShorts((data?.pages ?? []).map(({ videos }) => videos));
+    if (!selectedAsset || !selectedPlaybackId) return feed;
+
+    return [
+      { asset: selectedAsset, playbackId: selectedPlaybackId },
+      ...feed.filter(({ asset }) => asset.id !== selectedAsset.id),
+    ];
+  }, [data, selectedAsset, selectedPlaybackId, selectionIsReady]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener("change", setAppState);
@@ -474,6 +516,7 @@ export default function ShortsScreen() {
 
   useEffect(() => {
     if (
+      selectionIsReady &&
       !isLoading &&
       shorts.length === 0 &&
       hasNextPage &&
@@ -488,6 +531,7 @@ export default function ShortsScreen() {
     isFetchNextPageError,
     isFetchingNextPage,
     isLoading,
+    selectionIsReady,
     shorts.length,
   ]);
 
@@ -531,6 +575,12 @@ export default function ShortsScreen() {
 
   const viewportIsMeasured = viewportWidth > 0 && viewportHeight > 0;
   const showList = viewportIsMeasured && shorts.length > 0;
+  const loading = selectedAssetId ? selectedAssetQuery.isPending : isLoading;
+  const loadFailed = selectedAssetId ? selectedAssetQuery.isError : isError;
+  const retry = selectedAssetId ? selectedAssetQuery.refetch : refetch;
+  const emptyMessage = selectedAssetId
+    ? "This Short is unavailable."
+    : "No playable Shorts are available yet.";
 
   return (
     <View onLayout={onLayout} style={styles.root}>
@@ -557,20 +607,18 @@ export default function ShortsScreen() {
         />
       ) : (
         <View style={styles.state}>
-          {isLoading || !viewportIsMeasured ? (
+          {loading || !viewportIsMeasured ? (
             <ActivityIndicator color="#F5A100" size="large" />
           ) : (
             <>
               <Text style={styles.stateText}>
-                {isError
-                  ? "Couldn't load Shorts."
-                  : "No playable Shorts are available yet."}
+                {loadFailed ? "Couldn't load Shorts." : emptyMessage}
               </Text>
-              {isError ? (
+              {loadFailed ? (
                 <Pressable
                   accessibilityLabel="Retry loading Shorts"
                   accessibilityRole="button"
-                  onPress={() => void refetch()}
+                  onPress={() => void retry()}
                   style={styles.retryButton}
                 >
                   <Text style={styles.retryText}>Try again</Text>
@@ -600,11 +648,11 @@ export default function ShortsScreen() {
         />
       ) : null}
 
-      {isFetchNextPageError ? (
+      {isFetchNextPageError || (showList && isError && !data) ? (
         <Pressable
           accessibilityLabel="Retry loading more Shorts"
           accessibilityRole="button"
-          onPress={() => void fetchNextPage()}
+          onPress={() => void (isFetchNextPageError ? fetchNextPage() : refetch())}
           style={[
             styles.pageNotice,
             styles.loadMoreError,

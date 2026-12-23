@@ -19,6 +19,7 @@ import Search from "@/components/icons/Search";
 import Watch from "@/components/icons/Watch";
 import Library from "@/components/icons/Library";
 import Profile from "@/components/icons/Profile";
+import ProfileAvatar from "@/components/profile-avatar";
 import { useSession } from "@/context/auth";
 
 const queryClient = new QueryClient({
@@ -100,11 +101,11 @@ function DesktopHeader() {
             accessibilityRole="link"
             style={styles.headerProfileButton}
           >
-            <MaterialCommunityIcons
-              name={session ? "account-circle-outline" : "account-plus-outline"}
-              size={27}
-              color="#fafafa"
-            />
+            {session ? (
+              <ProfileAvatar user={session.user} size={27} />
+            ) : (
+              <MaterialCommunityIcons name="account-plus-outline" size={27} color="#fafafa" />
+            )}
             <Text style={styles.headerProfileLabel}>{session ? "Profile" : "Log in"}</Text>
           </Pressable>
         </Link>
@@ -115,6 +116,7 @@ function DesktopHeader() {
 
 function DesktopSidebar() {
   const pathname = usePathname();
+  const { session } = useSession();
 
   return (
     <View accessibilityLabel="Primary navigation" style={styles.desktopSidebar}>
@@ -130,11 +132,15 @@ function DesktopSidebar() {
               accessibilityState={{ selected }}
               style={StyleSheet.flatten([styles.sidebarLink, selected && styles.sidebarLinkSelected])}
             >
-            <MaterialCommunityIcons
-              name={item.icon}
-              size={23}
-              color={selected ? "#f5a100" : "#e4e4e7"}
-            />
+            {item.path === "/profile" && session ? (
+              <ProfileAvatar user={session.user} size={23} />
+            ) : (
+              <MaterialCommunityIcons
+                name={item.icon}
+                size={23}
+                color={selected ? "#f5a100" : "#e4e4e7"}
+              />
+            )}
             <Text
               style={[
                 styles.sidebarLabel,
@@ -152,6 +158,7 @@ function DesktopSidebar() {
 }
 
 export default function AppTabs() {
+  const { session } = useSession();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktopWeb = Platform.OS === "web" && width >= 1024;
@@ -193,7 +200,11 @@ export default function AppTabs() {
           headerRight: () => (
             <Link href="/(app)/profile" asChild>
               <Pressable accessibilityLabel="Open account" accessibilityRole="link" style={styles.mobileAccountButton}>
-                <MaterialCommunityIcons name="account-circle-outline" size={25} color="#fafafa" />
+                {session ? (
+                  <ProfileAvatar user={session.user} size={25} />
+                ) : (
+                  <MaterialCommunityIcons name="account-circle-outline" size={25} color="#fafafa" />
+                )}
               </Pressable>
             </Link>
           ),
@@ -242,7 +253,9 @@ export default function AppTabs() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ size }) => <Profile width={size} height={size} />,
+          tabBarIcon: ({ size }) => session
+            ? <ProfileAvatar user={session.user} size={size} />
+            : <Profile width={size} height={size} />,
         }}
       />
 
